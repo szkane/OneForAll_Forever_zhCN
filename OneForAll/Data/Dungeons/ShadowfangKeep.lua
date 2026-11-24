@@ -110,20 +110,6 @@ FLT.DUNGEON_REGISTRY["Shadowfang Keep"] = {
             rewardItems = {
             },
         },
-        {
-            level = 23,
-            id = 78270,
-            name = "Goblin Lockpicks",
-            requires = 1,
-            faction = "Both",
-            class = "ROGUE",
-            pickup = "Veenix, Stonetalon Mountains (58.2, 51.7)",
-            objective = "Find The Horn of Xelthos inside of Shadowfang Keep. Then, return it to C's dead drop near Pyrewood Village.",
-            turnin = "Veenix, Stonetalon Mountains",
-            rewardItems = {
-                {210186, "Breaching Charge", 1},
-            },
-        },
     },
     bosses = {
         {
@@ -140,6 +126,7 @@ FLT.DUNGEON_REGISTRY["Shadowfang Keep"] = {
         {
             name = "Fel Steed / Shadow Charger",
             npcID = 3864,
+            optional = true,
             displayID = 1952,
             aliases = {"Fel Steed", "Shadow Charger", "Fel Steed / Shadow Charger"},
             loot = {
@@ -243,15 +230,6 @@ FLT.DUNGEON_REGISTRY["Shadowfang Keep"] = {
                 {6220, "Meteor Shard", "One-Hand, Dagger", 3},
                 {6324, "Robes of Arugal", "Chest, Cloth", 3},
                 {6392, "Belt of Arugal", "Waist, Cloth", 3},
-            },
-        },
-        {
-            description = "Only during a seasonal event (Hallow's End).",
-            name = "Sever",
-            npcID = 14682,
-            loot = {
-                {23171, "The Axe of Severing", "Two-Hand, Axe", 3},
-                {23173, "Abomination Skin Leggings", "Legs, Cloth", 3},
             },
         },
     },

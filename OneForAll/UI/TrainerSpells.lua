@@ -47,6 +47,9 @@ end
 
 local function costsDB(token)
   if type(OneForAllDB) ~= "table" or not token then return {} end
+  -- 6.2.9 (Discord 14.11., druids: "Swipe Rank 1 at level 54"): 6.2.8 saved the level and fee of a spell's highest rank
+  -- under its rank 1 (see serviceSpellID); those values are dropped once and read again at the next trainer visit
+  if (OneForAllDB.trainerCostsV or 1) < 2 then OneForAllDB.trainerCosts = nil; OneForAllDB.trainerCostsV = 2 end
   OneForAllDB.trainerCosts = OneForAllDB.trainerCosts or {}
   OneForAllDB.trainerCosts[token] = OneForAllDB.trainerCosts[token] or {}
   return OneForAllDB.trainerCosts[token]
@@ -56,6 +59,8 @@ local function rankOf(text)
   return tonumber(type(text) == "string" and text:match("(%d+)") or nil) or 0
 end
 
+-- spells the spellbook drops once a later one is learned: id -> the later spell's id
+local SUPERSEDED = { [5487] = 9634 } -- Bear Form -> Dire Bear Form
 -- spellbook: highest known rank per spell name
 local function knownSpells()
   local known = {}
@@ -87,9 +92,13 @@ end
 -- spell ID is read once per trainer visit (keyed by name and rank text; wiped when the trainer opens / closes)
 local scanTip
 local idCache = {}
+-- 6.2.9: the key also holds the level and the fee - the Forever client gives no rank text, so name and rank text alone
+-- were the same for every rank and all ranks got the first rank's spell ID (Discord 14.11.: Swipe Rank 1 listed at 54)
 local function serviceSpellID(i)
   local name, sub = GetTrainerServiceInfo(i)
-  local key = name and (name .. "|" .. tostring(sub))
+  local lvl = GetTrainerServiceLevelReq and GetTrainerServiceLevelReq(i)
+  local cost = GetTrainerServiceCost and GetTrainerServiceCost(i)
+  local key = name and (name .. "|" .. tostring(sub) .. "|" .. tostring(lvl) .. "|" .. tostring(cost))
   if key and idCache[key] ~= nil then return idCache[key] or nil end
   if not scanTip then
     scanTip = CreateFrame("GameTooltip", "OneForAllTrainerScanTip", nil, "GameTooltipTemplate")
@@ -279,6 +288,9 @@ local function spellList(cid)
         local ok, yes = pcall(IsSpellKnown or function() end, id)
         -- rogue poisons are recipes of the Poisons skill, not in the spellbook (6.2.2): IsPlayerSpell knows them
         if not (ok and yes) and IsPlayerSpell then ok, yes = pcall(IsPlayerSpell, id) end
+        -- replaced in the spellbook by a later spell (6.2.10, Discord eclipsetech 15.11.: Bear Form quest listed again
+        -- once Dire Bear Form was learned at 40)
+        if not (ok and yes) and SUPERSEDED[id] then ok, yes = pcall(IsSpellKnown or function() end, SUPERSEDED[id]) end
         if ok and yes then known[name] = rank end
       end
     end
@@ -330,7 +342,7 @@ local function createFrame()
   f.crest = crestF:CreateTexture(nil, "ARTWORK"); f.crest:SetPoint("TOPLEFT", 3, -3); f.crest:SetPoint("BOTTOMRIGHT", -3, 3)
   local cfr = crestF:CreateTexture(nil, "OVERLAY"); cfr:SetAllPoints(); FLT.SetTex(cfr, UI.ASSET_ROOT .. "talent_frame")
   f.title = FLT.NewFS(f, nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", crestF, "TOPRIGHT", 12, -3)
-  f.title:SetTextColor(FLT.SkinC(1, 0.82, 0.20))
+  f.title:SetTextColor(FLT.TextC(1, 0.82, 0.20))
   do local font, _, flags = f.title:GetFont(); if font then f.title:SetFont(font, 20, flags) end end
   f.sub = FLT.NewFS(f, nil, "OVERLAY", "GameFontHighlight"); f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -5)
   f.sub:SetTextColor(0.85, 0.82, 0.74)
@@ -375,8 +387,6 @@ local function createFrame()
     local hl = b:CreateTexture(nil, "HIGHLIGHT"); FLT.SetTex(hl, UI.ASSET_ROOT .. "talent_frame"); hl:SetAllPoints(); hl:SetBlendMode("ADD")
     hl:SetVertexColor(FLT.SkinC(1, 0.86, 0.40, 0.85)); b:SetHighlightTexture(hl)
     b.icon, b.ring = ic, ring
-    -- 6.2.x "New" mark (TODO.md "Neu-Markierungen")
-    if m[1] == "pet" and UI.NewMark then local nm = UI.NewMark(b, L["New in this version."]); nm:SetPoint("CENTER", b, "TOPRIGHT", -2, -2) end
     b:SetScript("OnClick", function() viewMode = m[1]; if f.sf then f.sf:SetVerticalScroll(0) end; FLT.RefreshTrainerSpells() end)
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L[m[3]], 1, 0.82, 0); GameTooltip:AddLine(L[m[4]], 1, 1, 1, true); GameTooltip:Show()
@@ -557,7 +567,7 @@ local function refreshWeapons(f, c, own)
     if hi > 1 then y = y - 6 end
     local h = getHead(f, hi)
     h:ClearAllPoints(); h:SetPoint("TOPLEFT", 0, y); y = y - HEAD_H - 2
-    h.text:SetText(name); h.text:SetTextColor(FLT.SkinC(1, 0.84, 0.30))
+    h.text:SetText(name); h.text:SetTextColor(FLT.TextC(1, 0.84, 0.30))
     if known then h.right:SetText("|cff59ff73" .. L["Known"] .. "|r")
     elseif #trainers == 0 then h.right:SetText("|cff9d9d9d" .. (sub == 19 and L["From the start, no trainer"] or L["No weapon master of your faction"]) .. "|r")
     else h.right:SetText(sub == 6 and L["1 gold, from level 20"] or L["10 silver"]); toLearn = toLearn + 1 end
@@ -592,7 +602,7 @@ local function questInLog(id)
   elseif GetQuestLogIndexByID then i = GetQuestLogIndexByID(id) end
   return (i or 0) > 0
 end
-local SIDE_MASK = { Alliance = { 1, 3, 4, 7 }, Horde = { 2, 5, 6, 8 } }
+local SIDE_MASK = { Alliance = { 1, 3, 4, 7, 33 }, Horde = { 2, 5, 6, 8, 34 } } -- race bit + 1 (33 / 34 = Skyborne, 6.2.14)
 local function forFaction(q, side)
   if not q.races or q.races == 0 then return true end
   for _, r in ipairs(SIDE_MASK[side] or {}) do if math.floor(q.races / 2 ^ (r - 1)) % 2 == 1 then return true end end
@@ -666,7 +676,7 @@ local function refreshQuests(f, c, own)
       h:ClearAllPoints(); h:SetPoint("TOPLEFT", 0, y); y = y - HEAD_H - 2
       if e.group == "now" then h.text:SetText(L["Available now"]); h.text:SetTextColor(0.45, 1.00, 0.50)
       elseif e.group == "done" then h.text:SetText(L["Done"]); h.text:SetTextColor(0.45, 1.00, 0.50)
-      else h.text:SetText(string.format(L["Level %s"], e.group)); h.text:SetTextColor(FLT.SkinC(1, 0.84, 0.30)) end
+      else h.text:SetText(string.format(L["Level %s"], e.group)); h.text:SetTextColor(FLT.TextC(1, 0.84, 0.30)) end
       h.right:SetText(""); h:Show()
       stripe = 0
     end
@@ -710,7 +720,7 @@ local function refreshQuests(f, c, own)
 end
 
 -- Pet training (6.2.2, user 09.11.): hunters only. The ranks of the Pet Trainer skills (Data/HunterPets.lua, source
--- "trainer") by level like the spells - your own: what Beast Training does not list yet (FLT:GetKnownPetRank, read by
+-- "trainer") by level like the spells - your own: what Beast Training does not list yet (FLT:HasPetRank, read by
 -- UI/HunterPets.lua) - then the pet trainers of your faction with a Map button (Data/PetTrainers.lua). Costs are read
 -- at a pet trainer like at the class trainer (readTrainer keeps them under the hunter's costs).
 local function refreshPet(f, c, own)
@@ -719,9 +729,8 @@ local function refreshPet(f, c, own)
   local list = {}
   for _, a in ipairs(FLT.PET_ABILITIES or {}) do
     if a.source == "trainer" then
-      local have = own and FLT.GetKnownPetRank and FLT:GetKnownPetRank(a.name) or 0
-      for _, rk in ipairs(a.ranks or {}) do
-        if rk.rank > have then list[#list + 1] = { lvl = rk.level or 1, a = a, r = rk } end
+      for _, rk in ipairs(a.ranks or {}) do -- every rank you do not have yet, also a lower one (6.2.11: ranks are learned one by one)
+        if not (own and FLT.HasPetRank and FLT:HasPetRank(a.name, rk.rank)) then list[#list + 1] = { lvl = rk.level or 1, a = a, r = rk } end
       end
     end
   end
@@ -863,7 +872,7 @@ function FLT.RefreshTrainerSpells()
       if group == "now" then
         h.text:SetText(L["Available now"]); h.text:SetTextColor(0.45, 1.00, 0.50)
       else
-        h.text:SetText(string.format(L["Level %s"], lvl)); h.text:SetTextColor(FLT.SkinC(1, 0.84, 0.30))
+        h.text:SetText(string.format(L["Level %s"], lvl)); h.text:SetTextColor(FLT.TextC(1, 0.84, 0.30))
       end
       h.right:SetText("")
       h:Show()

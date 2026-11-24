@@ -44,44 +44,9 @@ local handleDungeonItemClick = H.handleDungeonItemClick
 local dungeonItemIcon = H.dungeonItemIcon
 local setBossPortrait = UI.setBossPortrait
 
+-- own pictures (thumbnail, "_bg", "_hdr") for a dungeon without an entry in Data/DungeonLoadscreens.lua - none since
+-- 6.2.10-beta17 (all dungeons and raids use the loading screens or our ls_*.tga there); kept for a new dungeon
 local DUNGEON_ART = {
-  hall=ASSET_ROOT.."Dungeons\\hall_of_thanes",
-  rfc=ASSET_ROOT.."Dungeons\\ragefire_chasm",
-  lordaeron=ASSET_ROOT.."Dungeons\\ruins_of_lordaeron",
-  deadmines=ASSET_ROOT.."Dungeons\\deadmines",
-  wc=ASSET_ROOT.."Dungeons\\wailing_caverns",
-  sfk=ASSET_ROOT.."Dungeons\\shadowfang_keep",
-  bfd=ASSET_ROOT.."Dungeons\\blackfathom_deeps",
-  stockade=ASSET_ROOT.."Dungeons\\the_stockade",
-  excavation=ASSET_ROOT.."Dungeons\\excavation_site",
-  dalaran=ASSET_ROOT.."Dungeons\\city_of_dalaran",
-  gnomeregan=ASSET_ROOT.."Dungeons\\gnomeregan",
-  smgy=ASSET_ROOT.."Dungeons\\sm_graveyard",
-  smlib=ASSET_ROOT.."Dungeons\\sm_library",
-  rfk=ASSET_ROOT.."Dungeons\\razorfen_kraul",
-  smarm=ASSET_ROOT.."Dungeons\\sm_armory",
-  drowned=ASSET_ROOT.."Dungeons\\drowned_city",
-  rfd=ASSET_ROOT.."Dungeons\\razorfen_downs",
-  smcath=ASSET_ROOT.."Dungeons\\sm_cathedral",
-  kroldok=ASSET_ROOT.."Dungeons\\kroldok_stronghold",
-  uldaman=ASSET_ROOT.."Dungeons\\uldaman",
-  zf=ASSET_ROOT.."Dungeons\\zul_farrak",
-  maraudon=ASSET_ROOT.."Dungeons\\maraudon",
-  alcaz=ASSET_ROOT.."Dungeons\\alcaz_prison",
-  st=ASSET_ROOT.."Dungeons\\sunken_temple",
-  brd=ASSET_ROOT.."Dungeons\\blackrock_depths",
-  dme=ASSET_ROOT.."Dungeons\\dire_maul_east",
-  lbrs=ASSET_ROOT.."Dungeons\\lower_blackrock_spire",
-  blackmaw=ASSET_ROOT.."Dungeons\\blackmaw_hold",
-  dmw=ASSET_ROOT.."Dungeons\\dire_maul_west",
-  dmn=ASSET_ROOT.."Dungeons\\dire_maul_north",
-  scholo=ASSET_ROOT.."Dungeons\\scholomance",
-  strat=ASSET_ROOT.."Dungeons\\stratholme",
-  shapers=ASSET_ROOT.."Dungeons\\shapers_terrace",
-  ubrs=ASSET_ROOT.."Dungeons\\upper_blackrock_spire",
-  barrow=ASSET_ROOT.."Dungeons\\barrow_deeps",
-  hyjal=ASSET_ROOT.."Dungeons\\hyjal_summit",
-  onyxia=ASSET_ROOT.."Dungeons\\onyxias_lair",
 }
 
 -- Collapsible level brackets for the browse list (grouped by minimum level).
@@ -163,45 +128,11 @@ local KEY_ICON_NO = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 -- Accent colour per dungeon art (computed from the thumbnail: its bright,
 -- saturated pixels) - used for small details on the detail page.
 local ART_ACCENT = {
-  blackfathom_deeps={0.14,0.53,0.75},
-  city_of_dalaran={0.47,0.30,0.75},
-  deadmines={0.75,0.59,0.36},
-  excavation_site={0.75,0.56,0.08},
-  gnomeregan={0.46,0.75,0.40},
-  hall_of_thanes={0.39,0.52,0.75},
-  ragefire_chasm={0.76,0.20,0.00},
-  razorfen_kraul={0.75,0.30,0.16},
-  ruins_of_lordaeron={0.47,0.71,0.75},
-  shadowfang_keep={0.43,0.47,0.75},
-  sm_graveyard={0.53,0.57,0.75},
-  sm_library={0.75,0.39,0.13},
-  the_stockade={0.75,0.34,0.03},
-  wailing_caverns={0.43,0.75,0.29},
-  alcaz_prison={0.75,0.55,0.30},
-  drowned_city={0.34,0.74,0.75},
-  kroldok_stronghold={0.75,0.39,0.28},
-  maraudon={0.61,0.75,0.74},
-  razorfen_downs={0.75,0.50,0.43},
-  sm_armory={0.75,0.41,0.20},
-  sm_cathedral={0.75,0.46,0.21},
-  sunken_temple={0.44,0.75,0.43},
-  uldaman={0.75,0.49,0.25},
-  zul_farrak={0.75,0.52,0.25},
-  blackmaw_hold={0.55,0.35,0.75},
-  blackrock_depths={0.75,0.33,0.13},
-  dire_maul_east={0.45,0.75,0.25},
-  dire_maul_north={0.75,0.53,0.35},
-  dire_maul_west={0.31,0.40,0.75},
-  lower_blackrock_spire={0.75,0.29,0.08},
-  scholomance={0.40,0.75,0.35},
-  shapers_terrace={0.30,0.55,0.75},
-  stratholme={0.75,0.45,0.21},
-  upper_blackrock_spire={0.75,0.34,0.14},
-  barrow_deeps={0.39,0.54,0.75},
-  hyjal_summit={0.46,0.59,0.75},
-  onyxias_lair={0.75,0.27,0.08},
 }
 local function dungeonAccent(key)
+  -- ls6: the main colour of the loading screen picture (Data/DungeonLoadscreens.lua, entries 10-12)
+  local e=FLT.DUNGEON_LOADSCREENS and FLT.DUNGEON_LOADSCREENS[key]
+  if e and e[12] then return e[10],e[11],e[12] end
   local path=DUNGEON_ART[key]
   local base=path and path:match("([%w_]+)$")
   local c=base and ART_ACCENT[base]
@@ -214,6 +145,43 @@ local function dungeonBackdrop(key,kind)
   local path=DUNGEON_ART[key]
   return path and (path.."_"..kind) or nil
 end
+-- Loading screen test (user 16.11.2026, test version only): the dungeon pictures come from the game's own loading
+-- screens (Data/DungeonLoadscreens.lua, FileDataID + the picture inside the file); w / h = the place it fills,
+-- focus = where the cut sits vertically (0 top .. 1 bottom). Dungeons without a loading screen keep their own art.
+-- e[7], e[8], e[9]: focus x / y and zoom of the entry (wings of one instance show different parts of one picture)
+local function loadscreenCrop(key,aspect,focus)
+  local e=FLT.DUNGEON_LOADSCREENS and FLT.DUNGEON_LOADSCREENS[key]
+  if not e then return nil end
+  local fid,u0,u1,v0,v1,a=e[1],e[2],e[3],e[4],e[5],e[6]
+  local fx,fy,z=e[7] or 0.5,focus or e[8] or 0.5,e[9] or 1
+  if z<1 then -- the used part: z of the width and height, around the focus, inside the picture
+    local w,h=(u1-u0)*z,(v1-v0)*z
+    local cu=math.max(u0+w/2,math.min(u1-w/2,u0+(u1-u0)*fx))
+    local cv=math.max(v0+h/2,math.min(v1-h/2,v0+(v1-v0)*fy))
+    u0,u1,v0,v1,fx,fy=cu-w/2,cu+w/2,cv-h/2,cv+h/2,0.5,0.5
+  end
+  if aspect>=a then
+    local dv=(v1-v0)*a/aspect
+    local t=math.max(v0,math.min(v1-dv,v0+(v1-v0)*fy-dv/2))
+    return fid,u0,u1,t,t+dv
+  end
+  local du=(u1-u0)*aspect/a
+  local c=math.max(u0+du/2,math.min(u1-du/2,u0+(u1-u0)*fx))
+  return fid,c-du/2,c+du/2,v0,v1
+end
+local function setLoadscreen(tex,key,w,h,focus)
+  local fid,l,r,t,b=loadscreenCrop(key,w/h,focus)
+  if not fid then return false end
+  tex:SetTexture(fid); tex:SetTexCoord(l,r,t,b)
+  return true
+end
+-- a fade made with the texture's own alpha (no extra picture); false when the client cannot do it
+local function alphaFade(tex,orient,a1,a2)
+  if tex.SetGradient and CreateColor and pcall(tex.SetGradient,tex,orient,CreateColor(1,1,1,a1),CreateColor(1,1,1,a2)) then return true end
+  if tex.SetGradientAlpha then tex:SetGradientAlpha(orient,1,1,1,a1,1,1,1,a2); return true end
+  return false
+end
+UI.SetDungeonPicture,UI.AlphaFade=setLoadscreen,alphaFade -- also for the dungeon tracker's background (6.2.14)
 
 
 local function createDungeonPanel(parent)
@@ -256,7 +224,7 @@ local function createDungeonPanel(parent)
     local em=h:CreateTexture(nil,"ARTWORK",nil,2); em:SetSize(emblemSize,emblemSize); em:SetPoint("CENTER",h,"LEFT",33,0)
     FLT.SetTex(em, ASSET_ROOT..emblemTex)
     local tt=smallCaps(h,L[title],19,15,GOLD,"GameFontNormalLarge"); tt:SetPoint("TOPLEFT",66,-9)
-    local st=FLT.NewFS(h, nil,"OVERLAY","GameFontHighlightSmall"); st:SetPoint("TOPLEFT",67,-34); st:SetText(L[sub]); st:SetTextColor(FLT.SkinC(0.80,0.77,0.70))
+    local st=FLT.NewFS(h, nil,"OVERLAY","GameFontHighlightSmall"); st:SetPoint("TOPLEFT",67,-34); st:SetText(L[sub]); st:SetTextColor(FLT.TextC(0.80,0.77,0.70))
     local frameTex=OrnateFrame(h, h, 15, 2, "OVERLAY", 1) or {}
     local hi=makeTexture(h,"HIGHLIGHT",0.90,0.66,0.22,0.08); hi:SetPoint("TOPLEFT",2,-2); hi:SetPoint("BOTTOMRIGHT",-2,2)
     local half={button=h}
@@ -291,6 +259,7 @@ local function createDungeonPanel(parent)
 
   -- Column positions inside a row (rows sit BOX_PAD px inside their box).
   local SECTION_H, ROW_H, ROW_GAP, BOX_PAD = 32, 46, 0, 0
+  local THUMB_W, THUMB_FADE, THUMB_FADE_L = 110, 34, 18 -- loading screen thumbnail: width, fading part right / left (ls4)
   local ROW_INNER = ROW_W - 2*BOX_PAD
   -- ht8: narrower columns, the faction crest right next to the level
   -- beta43 (user 07.11.: "Territory" ran into "Level" in English): level narrower, its head right-aligned into the free
@@ -427,10 +396,10 @@ local function createDungeonPanel(parent)
     Card(cbox,cbox,4,{0.80,0.60,0.24,0.95},{0.06,0.05,0.04,0.95},"BACKGROUND",0)
     chevron=cbox:CreateTexture(nil,"OVERLAY"); chevron:SetSize(15,15); chevron:SetPoint("CENTER",0,0)
     FLT.SetTex(chevron, ASSET_ROOT.."chevron")
-    local title=FLT.NewFS(holder, nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("LEFT",46,0); title:SetText(L[bracket.label]); title:SetTextColor(FLT.SkinC(unpack(GOLD)))
+    local title=FLT.NewFS(holder, nil,"OVERLAY","GameFontNormalLarge"); title:SetPoint("LEFT",46,0); title:SetText(L[bracket.label]); title:SetTextColor(FLT.TextC(unpack(GOLD)))
     if bracket.color then title:SetTextColor(unpack(bracket.color)) end
     do local font,_,flags=title:GetFont(); if font then title:SetFont(font,14,flags) end end
-    info=FLT.NewFS(holder, nil,"OVERLAY","GameFontHighlightSmall"); info:SetPoint("RIGHT",-20,0); info:SetJustifyH("RIGHT"); info:SetTextColor(FLT.SkinC(0.85,0.82,0.74))
+    info=FLT.NewFS(holder, nil,"OVERLAY","GameFontHighlightSmall"); info:SetPoint("RIGHT",-20,0); info:SetJustifyH("RIGHT"); info:SetTextColor(FLT.TextC(0.85,0.82,0.74))
     OrnateFrame(holder, holder, 13, 2, "OVERLAY", 1)
     local hhi=makeTexture(holder,"HIGHLIGHT",0.80,0.58,0.18,0.10); hhi:SetPoint("TOPLEFT",2,-2); hhi:SetPoint("BOTTOMRIGHT",-2,2)
     end
@@ -494,20 +463,35 @@ local function createDungeonPanel(parent)
     local card=UI.QuietRow(row) -- ht8: no frame, a fine line under the row
 
     -- thumbnail with rounded corners and a thin gold frame
-    local art=row:CreateTexture(nil,"ARTWORK"); art:SetSize(96,36); art:SetPoint("LEFT",4,0)
+    local art=row:CreateTexture(nil,"ARTWORK")
     local artPath=dungeonArt(d.key)
-    if artPath then FLT.SetTex(art, artPath); art:SetTexCoord(0,1,0.1,0.9)
+    local lsKey=FLT.DUNGEON_LOADSCREENS and FLT.DUNGEON_LOADSCREENS[d.key] and d.key
+    -- loading screen (user 16.11.: "Rand aussen weg ... ganze Hoehe der Zeile"): the row's full height, no frame
+    -- ls3 (user 16.11.: "einen kleinen Uebergang vom Bild" to the name): the last THUMB_FADE px are a second texture
+    -- with the rest of the picture that fades out (its own alpha, so it works with the window opacity)
+    local artFade,artFadeL
+    if lsKey then
+      -- ls4 (user 16.11.: "links am Bild auch noch einen Fade"): a third texture with the left edge, fading in
+      artFadeL=row:CreateTexture(nil,"ARTWORK"); artFadeL:SetPoint("TOPLEFT",0,0); artFadeL:SetPoint("BOTTOMLEFT",0,1); artFadeL:SetWidth(THUMB_FADE_L)
+      art:SetPoint("TOPLEFT",artFadeL,"TOPRIGHT"); art:SetPoint("BOTTOMLEFT",artFadeL,"BOTTOMRIGHT"); art:SetWidth(THUMB_W-THUMB_FADE-THUMB_FADE_L)
+      artFade=row:CreateTexture(nil,"ARTWORK"); artFade:SetPoint("TOPLEFT",art,"TOPRIGHT"); artFade:SetPoint("BOTTOMLEFT",art,"BOTTOMRIGHT"); artFade:SetWidth(THUMB_FADE)
+    else art:SetSize(96,36); art:SetPoint("LEFT",4,0) end
+    -- loading screen: set only while the row is in view (each file is a few MB of video memory; loadVisibleArt)
+    if lsKey then art:SetColorTexture(FLT.SkinC(0.10,0.08,0.05,1))
+    elseif artPath then FLT.SetTex(art, artPath); art:SetTexCoord(0,1,0.1,0.9)
     else art:SetColorTexture(FLT.SkinC(0.10,0.08,0.05,1)) end
-    if art.AddMaskTexture and row.CreateMaskTexture then
+    if not lsKey and art.AddMaskTexture and row.CreateMaskTexture then
       local m=row:CreateMaskTexture()
       FLT.SetTex(m, ASSET_ROOT.."thumb_wide_mask","CLAMPTOBLACKADDITIVE","CLAMPTOBLACKADDITIVE"); m:SetAllPoints(art)
       art:AddMaskTexture(m)
     end
     -- ht9 (user 30.10.): the thinnest frame - a 1 px line round the picture
-    local afh=CreateFrame("Frame",nil,row); afh:SetPoint("TOPLEFT",art,"TOPLEFT",-1,1); afh:SetPoint("BOTTOMRIGHT",art,"BOTTOMRIGHT",1,-1)
-    UI.RoundRect(row,afh,"OVERLAY",0,8,0,0.62,0.48,0.26,0.9,ASSET_ROOT.."window_ring")
+    if not lsKey then
+      local afh=CreateFrame("Frame",nil,row); afh:SetPoint("TOPLEFT",art,"TOPLEFT",-1,1); afh:SetPoint("BOTTOMRIGHT",art,"BOTTOMRIGHT",1,-1)
+      UI.RoundRect(row,afh,"OVERLAY",0,8,0,0.62,0.48,0.26,0.9,ASSET_ROOT.."window_ring")
+    end
 
-    local nm=FLT.NewFS(row, nil,"OVERLAY","GameFontNormal"); nm:SetPoint("LEFT",COL.name,0); nm:SetJustifyH("LEFT"); nm:SetWidth(COL_W.name+4); nm:SetWordWrap(false); nm:SetText(DN(d.name) ~= d.name and DN(d.name) or (d.short or d.name)); nm:SetTextColor(FLT.SkinC(unpack(GOLD)))
+    local nm=FLT.NewFS(row, nil,"OVERLAY","GameFontNormal"); nm:SetPoint("LEFT",COL.name,0); nm:SetJustifyH("LEFT"); nm:SetWidth(COL_W.name+4); nm:SetWordWrap(false); nm:SetText(DN(d.name) ~= d.name and DN(d.name) or (d.short or d.name)); nm:SetTextColor(FLT.TextC(unpack(GOLD)))
     do local font,_,flags=nm:GetFont(); if font then nm:SetFont(font,14,flags) end end
     if nm.SetWordWrap then nm:SetWordWrap(false) end
     local nameW=nm:GetStringWidth() or 150
@@ -526,7 +510,7 @@ local function createDungeonPanel(parent)
       afterName=afterName+20
     end
     if d.betaNew then
-      local tag=FLT.NewFS(row, nil,"OVERLAY","GameFontDisableSmall"); tag:SetPoint("LEFT",afterName,0); tag:SetText(L["NEW"]); tag:SetTextColor(FLT.SkinC(0.40,0.95,0.50))
+      local tag=FLT.NewFS(row, nil,"OVERLAY","GameFontDisableSmall"); tag:SetPoint("LEFT",afterName,0); tag:SetText(L["NEW"]); tag:SetTextColor(FLT.TextC(0.40,0.95,0.50))
     end
 
     local lv=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlight"); lv:SetPoint("LEFT",COL.level,0); lv:SetWidth(COL_W.level); lv:SetJustifyH("CENTER"); lv:SetText(d.level)
@@ -558,7 +542,7 @@ local function createDungeonPanel(parent)
 
     -- Coordinates are left to the Map button; the column only names the zone.
     local zoneText=(FLT.ZoneName and FLT.ZoneName(d.mapZone or d.area) or d.mapZone or d.area or L["Unknown"])
-    local ar=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlight"); ar:SetPoint("LEFT",COL.zone+10,0); ar:SetWidth(COL_W.zone-14); ar:SetJustifyH("LEFT"); ar:SetText(zoneText); ar:SetTextColor(FLT.SkinC(0.90,0.88,0.84))
+    local ar=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlight"); ar:SetPoint("LEFT",COL.zone+10,0); ar:SetWidth(COL_W.zone-14); ar:SetJustifyH("LEFT"); ar:SetText(zoneText); ar:SetTextColor(FLT.TextC(0.90,0.88,0.84))
 
     -- Key column: empty when the dungeon needs no key, otherwise a green
     -- check (key in your bags/keyring) or a red cross.
@@ -588,7 +572,7 @@ local function createDungeonPanel(parent)
     end)
     keyHover:SetScript("OnLeave",function() GameTooltip:Hide() end)
 
-    local qc=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlight"); qc:SetPoint("LEFT",COL.quests,0); qc:SetWidth(COL_W.quests); qc:SetJustifyH("CENTER"); qc:SetTextColor(FLT.SkinC(0.95,0.93,0.88))
+    local qc=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlight"); qc:SetPoint("LEFT",COL.quests,0); qc:SetWidth(COL_W.quests); qc:SetJustifyH("CENTER"); qc:SetTextColor(FLT.TextC(0.95,0.93,0.88))
     local qhover=CreateFrame("Frame",nil,row); qhover:SetPoint("LEFT",COL.quests,0); qhover:SetSize(COL_W.quests,30)
     qhover:SetScript("OnEnter",function(self)
       GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
@@ -632,7 +616,7 @@ local function createDungeonPanel(parent)
       questSelection[dungeon.key]=questSelection[dungeon.key] or 1
       if detail._render then detail._render() end
     end)
-    local entry={dungeon=d,row=row,questText=qc,levelText=lv,keyIcon=keyIcon,keyText=keyText,order=di,openQuests=0,
+    local entry={dungeon=d,row=row,art=art,artFade=artFade,artFadeL=artFadeL,lsKey=lsKey,questText=qc,levelText=lv,keyIcon=keyIcon,keyText=keyText,order=di,openQuests=0,
       sortName=(d.short or d.name or ""):lower(),sortSide=sideName,sortZone=zoneText:lower()}
     do -- search text: names, zone and bosses (built once)
       local parts={d.name or "",DN(d.name or ""),d.short or "",zoneText,d.mapZone or ""}
@@ -645,7 +629,7 @@ local function createDungeonPanel(parent)
   end
 
   local emptyText=FLT.NewFS(child, nil,"OVERLAY","GameFontHighlight")
-  emptyText:SetPoint("TOPLEFT",14,-14); emptyText:SetTextColor(FLT.SkinC(0.78,0.75,0.68)); emptyText:Hide()
+  emptyText:SetPoint("TOPLEFT",14,-14); emptyText:SetTextColor(FLT.TextC(0.78,0.75,0.68)); emptyText:Hide()
 
   local SORT_VALUE={
     name=function(e) return e.sortName end,
@@ -670,6 +654,46 @@ local function createDungeonPanel(parent)
       return va<vb
     end)
   end
+
+  -- loading screen thumbnails only for the rows in view (+ one row above / below); all let go when the list closes
+  local function loadVisibleArt()
+    local top,bottom=sf:GetTop(),sf:GetBottom()
+    if not top then return end
+    for _,entry in ipairs(browseRows) do
+      if entry.lsKey and not entry.artOn and entry.row:IsShown() then
+        local rt,rb=entry.row:GetTop(),entry.row:GetBottom()
+        if rt and rb and rb<top+ROW_H and rt>bottom-ROW_H then
+          local fid,l,r,t,b=loadscreenCrop(entry.lsKey,THUMB_W/(ROW_H-1))
+          if fid then
+            local mid=l+(r-l)*(THUMB_W-THUMB_FADE)/THUMB_W
+            local midL=l+(r-l)*THUMB_FADE_L/THUMB_W
+            entry.artFadeL:SetTexture(fid); entry.artFadeL:SetTexCoord(l,midL,t,b)
+            if not entry.artFadeL._ofaFade then entry.artFadeL._ofaFade=alphaFade(entry.artFadeL,"HORIZONTAL",0,1) end
+            entry.artFadeL:Show()
+            entry.art:SetTexture(fid); entry.art:SetTexCoord(midL,mid,t,b); entry.art:SetVertexColor(1,1,1,1)
+            entry.artFade:SetTexture(fid); entry.artFade:SetTexCoord(mid,r,t,b)
+            if not entry.artFade._ofaFade then entry.artFade._ofaFade=alphaFade(entry.artFade,"HORIZONTAL",1,0) end
+            entry.artFade:Show(); entry.artOn=true
+          end
+        end
+      end
+    end
+  end
+  local artPending
+  local function queueArt()
+    if artPending then return end
+    artPending=true
+    C_Timer.After(0.05,function() artPending=nil; if browse:IsVisible() then loadVisibleArt() end end)
+  end
+  sf:HookScript("OnVerticalScroll",queueArt)
+  browse:HookScript("OnHide",function()
+    for _,entry in ipairs(browseRows) do
+      if entry.artOn then
+        entry.art:SetTexture(nil); entry.art:SetColorTexture(FLT.SkinC(0.10,0.08,0.05,1))
+        entry.artFade:SetTexture(nil); entry.artFade:Hide(); entry.artFadeL:SetTexture(nil); entry.artFadeL:Hide(); entry.artOn=nil
+      end
+    end
+  end)
 
   local function relayout(fromSearch)
     local cfg=dungeonSettings()
@@ -748,10 +772,30 @@ local function createDungeonPanel(parent)
     emptyText:SetShown(shownSections==0)
     child:SetHeight(math.max(1,-y+10))
     if browse._paintNav then browse._paintNav() end
+    if browse._histOn and browse._applyHistory then browse._applyHistory() end
+    queueArt()
+  end
+  -- 6.2.14 (user 23.11.: "History" in the list left): the runs of this character (UI/RunHistory.lua) in place of the list
+  local histPane
+  local function applyHistory()
+    local on=browse._histOn and true or false
+    if on and not histPane and UI.CreateRunHistory then
+      histPane=UI.CreateRunHistory(browse); histPane:SetPoint("TOPLEFT",182,0); histPane:SetPoint("BOTTOMRIGHT",-8,4)
+    end
+    if histPane then histPane:SetShown(on) end
+    sf:SetShown(not on)
+    for _,o in ipairs({pageHead.icon,pageHead.title,pageHead.sub,pageHead.box}) do o:SetShown(not on) end
+    if on then dungeonHeader:Hide(); raidHeader:Hide() end
+  end
+  browse._applyHistory=applyHistory
+  browse._showHistory=function()
+    browse._histOn=true; applyHistory()
+    if browse._paintNav then browse._paintNav() end
   end
   browse._setView=function(kind)
     local cfg=dungeonSettings()
     local v=(kind=="raids") and "raids" or nil
+    if browse._histOn then browse._histOn=nil; applyHistory(); cfg.view=v; relayout(); return end
     if cfg.view==v then return end
     cfg.view=v
     if PlaySound and type(SOUNDKIT)=="table" and SOUNDKIT.IG_CHARACTER_INFO_TAB then pcall(PlaySound,SOUNDKIT.IG_CHARACTER_INFO_TAB) end
@@ -768,6 +812,9 @@ local function createDungeonPanel(parent)
     viewBtn.dungeons,ny=UI.NavEntry(nav,ny,L["Dungeons"],"Interface\\Icons\\INV_Misc_Bone_HumanSkull_01")
     viewBtn.raids,ny=UI.NavEntry(nav,ny,L["Raids"],"Interface\\Icons\\INV_Misc_Head_Dragon_01")
     for k,b in pairs(viewBtn) do b:SetScript("OnClick",function() browse._setView(k) end) end
+    viewBtn.history,ny=UI.NavEntry(nav,ny,L["History"],"Interface\\Icons\\INV_Misc_Book_09")
+    viewBtn.history:SetScript("OnClick",function() browse._showHistory() end)
+    do local m=UI.NewMark(viewBtn.history,string.format(L["New in OneForAll %s."],"6.2.14")); m:SetPoint("RIGHT",-8,0) end -- TODO.md "Neu-Markierungen"
     ny=UI.NavSeparator(nav,ny)
     local jump={}
     for i=1,math.max(#BRACKETS,#RAID_BRACKETS) do
@@ -783,7 +830,9 @@ local function createDungeonPanel(parent)
     end
     browse._paintNav=function()
       local raids=dungeonSettings().view=="raids"
-      viewBtn.dungeons:SetActive(not raids); viewBtn.raids:SetActive(raids)
+      local hist=browse._histOn and true or false
+      viewBtn.dungeons:SetActive(not raids and not hist); viewBtn.raids:SetActive(raids and not hist); viewBtn.history:SetActive(hist)
+      if hist then for i=1,#jump do jump[i]:Hide(); jump[i].sec=nil end; return end
       local brackets,secs=raids and RAID_BRACKETS or BRACKETS, raids and raidSections or sections
       local n=0
       for bi,br in ipairs(brackets) do
@@ -813,7 +862,7 @@ local function createDungeonPanel(parent)
         entry.questText:SetText(relevantQuests>0 and (completedQuests.." / "..relevantQuests) or "-")
         entry.openQuests=relevantQuests-completedQuests
       end
-      entry.levelText:SetTextColor(FLT.SkinC(levelColor(d)))
+      entry.levelText:SetTextColor(FLT.TextC(levelColor(d)))
       local ks=requiredKeyStatus(d)
       if ks==nil then entry.keyIcon:Hide() else FLT.SetTex(entry.keyIcon, ks and KEY_ICON_YES or KEY_ICON_NO); entry.keyIcon:Show() end
       if entry.keyText then entry.keyText:SetText(ks~=nil and "" or (d.attunement=="unknown" and "?" or "-")) end
@@ -862,10 +911,10 @@ local function createDungeonPanel(parent)
   -- fades out to the right; the band's ornate frame lies on top
   local detailArt=dband:CreateTexture(nil,"BORDER"); detailArt:SetPoint("TOPLEFT",2,-2); detailArt:SetPoint("BOTTOMLEFT",2,2); detailArt:SetWidth(300); detailArt:Hide()
   local detailArtFrame={Show=function() end,Hide=function() end}
-  local dtitle=FLT.NewFS(dband, nil,"OVERLAY","GameFontNormalLarge"); dtitle:SetPoint("TOPLEFT",196,-8); dtitle:SetTextColor(FLT.SkinC(1,0.82,0.20))
+  local dtitle=FLT.NewFS(dband, nil,"OVERLAY","GameFontNormalLarge"); dtitle:SetPoint("TOPLEFT",196,-8); dtitle:SetTextColor(FLT.TextC(1,0.82,0.20))
   do local font,_,flags=dtitle:GetFont(); if font then dtitle:SetFont(font,21,flags) end end
   local dcrest=dband:CreateTexture(nil,"ARTWORK"); dcrest:SetSize(16,16); dcrest:SetPoint("TOPLEFT",194,-35); FLT.SetTex(dcrest, ASSET_ROOT.."faction_crests")
-  local dmeta=FLT.NewFS(dband, nil,"OVERLAY","GameFontHighlightSmall"); dmeta:SetPoint("LEFT",dcrest,"RIGHT",5,0); dmeta:SetTextColor(FLT.SkinC(0.78,0.75,0.68))
+  local dmeta=FLT.NewFS(dband, nil,"OVERLAY","GameFontHighlightSmall"); dmeta:SetPoint("LEFT",dcrest,"RIGHT",5,0); dmeta:SetTextColor(FLT.TextC(0.78,0.75,0.68))
   local bossesBtn=UI.GoldButton(brow,L["Bosses & Loot"],126,26,nil,13); bossesBtn:SetPoint("RIGHT",-142,0)
   local questsBtn=UI.GoldButton(brow,L["Quests"],120,26,nil,13); questsBtn:SetPoint("RIGHT",-14,0)
   local keyBtn=UI.GoldButton(brow,L["Key"],110,26,nil,13); keyBtn:SetPoint("RIGHT",-14,0); keyBtn:Hide()
@@ -976,9 +1025,19 @@ local function createDungeonPanel(parent)
   -- Atmospheric backdrop behind the detail header of the right panel.
   local function detailBackdrop(f,d,strength)
     local path=dungeonBackdrop(d.key,"bg")
-    if path then
+    local lsKey=FLT.DUNGEON_LOADSCREENS and FLT.DUNGEON_LOADSCREENS[d.key] and d.key
+    if path or lsKey then
       local art=f:CreateTexture(nil,"BORDER",nil,0); art:SetPoint("TOPLEFT",3,-3); art:SetPoint("TOPRIGHT",-3,-3); art:SetHeight(112)
-      FLT.SetTex(art, path); art:SetAlpha(strength or 0.85)
+      -- ls6 (user 16.11.: "die Hauptfarbe aus dem Dungeonbild ... einfarbig"): with a loading screen the background is
+      -- the picture's main colour, fading out downwards (no second copy of the picture)
+      if lsKey then
+        local r,g,b=dungeonAccent(d.key)
+        local top=0.42*((strength or 0.85)/0.85)
+        art:SetColorTexture(1,1,1,1)
+        if not (art.SetGradient and CreateColor and pcall(art.SetGradient,art,"VERTICAL",CreateColor(r,g,b,0),CreateColor(r,g,b,top))) then
+          art:SetColorTexture(r,g,b,top*0.5)
+        end
+      else FLT.SetTex(art, path); art:SetAlpha(strength or 0.85) end
       -- painted look: leather grain over the blur, dark vignette behind the portrait
       local lea=f:CreateTexture(nil,"BORDER",nil,1); lea:SetAllPoints(art); FLT.SetTex(lea, ASSET_ROOT.."leather"); lea:SetVertexColor(FLT.SkinC(0.5,0.45,0.4)); lea:SetAlpha(0.15)
       local sh=f:CreateTexture(nil,"BORDER",nil,2); sh:SetPoint("TOPLEFT",art,"TOPLEFT"); sh:SetPoint("BOTTOMLEFT",art,"BOTTOMLEFT"); sh:SetWidth(260); FLT.SetTex(sh, ASSET_ROOT.."shade_lr")
@@ -1040,6 +1099,8 @@ local function createDungeonPanel(parent)
       colorDungeonItemText(it.text,it.rec,it.r,it.g,it.b)
       if it.rec.id and FLT.ItemName then it.text:SetText(FLT.ItemName(it.rec.id,it.rec.name)) end -- German once loaded
       if it.icon then FLT.SetTex(it.icon, dungeonItemIcon(it.rec)) end
+      -- green arrow on upgrades (user 16.11.), like the bags and the game's quest rewards
+      if it.icon and it.rec.id and FLT.GearMarks then FLT.GearMarks.IconArrow(it.icon, it.rec.id) end
     end
   end
 
@@ -1074,7 +1135,7 @@ local function createDungeonPanel(parent)
     local left=dynFrame("Frame"); left:SetPoint("TOPLEFT",0,0); left:SetPoint("BOTTOMLEFT",0,0); left:SetWidth(390)
     framedPanel(left,7)
     listBand(left)
-    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L["Bosses"].."  |  "..#(d.bosses or {})); lh:SetTextColor(FLT.SkinC(1,0.82,0.20))
+    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L["Bosses"].."  |  "..#(d.bosses or {})); lh:SetTextColor(FLT.TextC(1,0.82,0.20))
 
     local bsf=dynFrame("ScrollFrame",left,"UIPanelScrollFrameTemplate"); bsf:SetPoint("TOPLEFT",10,-50); bsf:SetPoint("BOTTOMRIGHT",-3,8); tidyScroll(bsf,left)
     local bchild=dynFrame("Frame",bsf); bchild:SetSize(LAYOUT.QUEST_LIST_WIDTH,1); bsf:SetScrollChild(bchild)
@@ -1142,10 +1203,10 @@ local function createDungeonPanel(parent)
         for _,o in ipairs(row.orn or {}) do o:SetShown(i==newIdx) end
         if i==newIdx then
           row.bg:SetColorTexture(FLT.SkinC(0.22,0.155,0.055,0.98,true))
-          row.text:SetTextColor(FLT.SkinC(1,0.82,0.20)); if row.text.num then row.text.num:SetTextColor(FLT.SkinC(1,0.82,0.20)) end
+          row.text:SetTextColor(FLT.TextC(1,0.82,0.20)); if row.text.num then row.text.num:SetTextColor(FLT.TextC(1,0.82,0.20)) end
         else
           if row.isTrash then row.bg:SetColorTexture(FLT.SkinC(0.060,0.072,0.066,0.95)) else row.bg:SetColorTexture(FLT.SkinC(0.068,0.070,0.080,0.95)) end
-          row.text:SetTextColor(FLT.SkinC(0.92,0.90,0.84)); if row.text.num then row.text.num:SetTextColor(FLT.SkinC(0.92,0.90,0.84)) end
+          row.text:SetTextColor(FLT.TextC(0.92,0.90,0.84)); if row.text.num then row.text.num:SetTextColor(FLT.TextC(0.92,0.90,0.84)) end
         end
       end
 
@@ -1184,8 +1245,8 @@ local function createDungeonPanel(parent)
       local portraitIcon=portrait.portrait
       if isTrash then FLT.SetTex(portraitIcon, "Interface\\Icons\\INV_Misc_Bag_10_Blue") else setBossPortrait(portraitIcon,d,boss) end
       host.portrait=portraitIcon; host.boss=boss or false
-      local bn=dtext(host,"GameFontNormalLarge"); bn:SetPoint("TOPLEFT",112,-20); bn:SetWidth(410); bn:SetJustifyH("LEFT"); bn:SetText(isTrash and L["Trash"] or NM(boss.name or tostring(boss))); bn:SetTextColor(FLT.SkinC(1,0.82,0.20))
-      local sub=dtext(host,"GameFontHighlightSmall"); sub:SetPoint("TOPLEFT",113,-50); sub:SetTextColor(FLT.SkinC(0.84,0.81,0.74)); local bossLevel=(not isTrash) and FLT.GetBossLevel and FLT:GetBossLevel(boss)
+      local bn=dtext(host,"GameFontNormalLarge"); bn:SetPoint("TOPLEFT",112,-20); bn:SetWidth(410); bn:SetJustifyH("LEFT"); bn:SetText(isTrash and L["Trash"] or NM(boss.name or tostring(boss))); bn:SetTextColor(FLT.TextC(1,0.82,0.20))
+      local sub=dtext(host,"GameFontHighlightSmall"); sub:SetPoint("TOPLEFT",113,-50); sub:SetTextColor(FLT.TextC(0.84,0.81,0.74)); local bossLevel=(not isTrash) and FLT.GetBossLevel and FLT:GetBossLevel(boss)
       if isTrash then
         sub:SetText(L["Rare and better drops from the dungeon's enemies"])
       else
@@ -1202,14 +1263,16 @@ local function createDungeonPanel(parent)
       if isTrash then
         -- 6.2.7-beta11: no extra line here - it ran into the header (user screenshot 13.11.); the subtitle says it
       elseif boss.description then
-        local desc=dtext(host,"GameFontHighlightSmall"); desc:SetPoint("TOPLEFT",18,-80); desc:SetWidth(500); desc:SetJustifyH("LEFT"); desc:SetText(boss.description)
+        -- right of the portrait, under the divider (Discord qithulien 16.11.: under the portrait it was covered by it)
+        local desc=dtext(host,"GameFontHighlightSmall"); desc:SetPoint("TOPLEFT",113,-84); desc:SetWidth(405); desc:SetJustifyH("LEFT"); desc:SetText(boss.description)
+        host.descH=desc.GetStringHeight and desc:GetStringHeight() or 12
       end
 
       -- thin decorative gold divider that closes the header
       -- ornate gold divider that closes the boss header
       local dv=host:CreateTexture(nil,"ARTWORK"); FLT.SetTex(dv, ASSET_ROOT.."divider_ornate")
       dv:SetPoint("TOPLEFT",108,-66); dv:SetPoint("TOPRIGHT",-24,-66); dv:SetHeight(20)
-      local lsf=dframe("ScrollFrame",host,"UIPanelScrollFrameTemplate"); lsf:SetPoint("TOPLEFT",12,-106); lsf:SetPoint("BOTTOMRIGHT",-2,8); tidyScroll(lsf,right)
+      local lsf=dframe("ScrollFrame",host,"UIPanelScrollFrameTemplate"); lsf:SetPoint("TOPLEFT",12,math.min(-106,-90-(host.descH or 0))); lsf:SetPoint("BOTTOMRIGHT",-2,8); tidyScroll(lsf,right)
       local lchild=dframe("Frame",lsf); lchild:SetSize(515,1); lsf:SetScrollChild(lchild)
       local ly=-2
       if #loot==0 then
@@ -1223,18 +1286,24 @@ local function createDungeonPanel(parent)
           local hi=makeTexture(row,"HIGHLIGHT",0.30,0.36,0.44,0.10); hi:SetPoint("TOPLEFT",1,-1); hi:SetPoint("BOTTOMRIGHT",-1,1)
           local ic=row:CreateTexture(nil,"ARTWORK"); ic:SetSize(30,30); ic:SetPoint("LEFT",9,0); FLT.SetTex(ic, dungeonItemIcon(rec))
           -- Classic drop chance on the right (Data\DungeonDropChance.lua)
-          local chance=FLT.GetDropChance and FLT.GetDropChance(d.name,isTrash and "Trash" or (boss and boss.name),rec.id)
+          local chance,kills,scaled
+          if FLT.GetDropChance then chance,kills,scaled=FLT.GetDropChance(d.name,isTrash and "Trash" or (boss and boss.name),rec.id) end
           local textW=340 -- same for every row, so the stars line up (user 07.11.)
           local nm=FLT.NewFS(row, nil,"OVERLAY","GameFontNormal"); nm:SetPoint("TOPLEFT",50,-8); nm:SetWidth(textW); nm:SetJustifyH("LEFT"); nm:SetText(FLT.ItemName and FLT.ItemName(rec.id,rec.name) or rec.name); colorDungeonItemText(nm,rec,0.55,0.78,1.00)
           host.items[#host.items+1]={text=nm,icon=ic,rec=rec,r=0.55,g=0.78,b=1.00}
           if rec.slot then local sl=FLT.NewFS(row, nil,"OVERLAY","GameFontDisableSmall"); sl:SetPoint("TOPLEFT",50,-27); sl:SetWidth(textW); sl:SetJustifyH("LEFT"); sl:SetText(FLT.SlotText and FLT.SlotText(rec.slot) or rec.slot) end
           if chance then
             local ch=FLT.NewFS(row, nil,"OVERLAY","GameFontHighlightSmall"); ch:SetPoint("RIGHT",-48,0); ch:SetJustifyH("RIGHT"); ch._ofaNoAnchor=true
-            ch:SetText((chance<1 and string.format("%.2g",chance) or string.format("%d",math.floor(chance+0.5))).." %"); ch:SetTextColor(FLT.SkinC(0.70,0.68,0.62))
+            ch:SetText((chance<1 and string.format("%.2g",chance) or string.format("%d",math.floor(chance+0.5))).." %"); ch:SetTextColor(FLT.TextC(0.70,0.68,0.62))
             local chHover=CreateFrame("Frame",nil,row); chHover:SetPoint("RIGHT",-42,0); chHover:SetSize(52,30)
             chHover:SetScript("OnEnter",function(self)
               GameTooltip:SetOwner(self,"ANCHOR_RIGHT"); GameTooltip:AddLine(L["Drop chance"],1,0.82,0.20)
-              GameTooltip:AddLine(L["Classic drop chance - Forever can differ."],1,1,1,true); GameTooltip:Show()
+              -- measured in Forever (Wowhead Forever, 6.2.12-beta10) or the Classic chance
+              if kills and kills>0 then GameTooltip:AddLine(string.format(L["Drop chance in WoW Forever, from %d kills on Wowhead."],kills),1,1,1,true)
+              elseif kills then GameTooltip:AddLine(L["Drop chance in WoW Forever, from Wowhead."],1,1,1,true)
+              else GameTooltip:AddLine(L["Classic drop chance - Forever can differ."],1,1,1,true) end
+              if scaled then GameTooltip:AddLine(L["Wowhead counts more kills than drops for this boss: scaled so that its loot adds up to about one item per kill."],0.7,0.7,0.7,true) end
+              GameTooltip:Show()
             end)
             chHover:SetScript("OnLeave",function() GameTooltip:Hide() end)
           end
@@ -1267,7 +1336,7 @@ local function createDungeonPanel(parent)
         local hch=hdr:CreateTexture(nil,"OVERLAY"); hch:SetSize(14,14); hch:SetPoint("LEFT",10,0); FLT.SetTex(hch, ASSET_ROOT.."chevron")
         if open then hch:SetTexCoord(0,0.5,0,1) else hch:SetTexCoord(0.5,1,0,1) end
         local ht=FLT.NewFS(hdr, nil,"OVERLAY","GameFontNormal"); ht:SetPoint("LEFT",30,0)
-        ht:SetText(string.format(L["Recipes (%d)"],#recipes)); ht:SetTextColor(FLT.SkinC(1,0.82,0.20))
+        ht:SetText(string.format(L["Recipes (%d)"],#recipes)); ht:SetTextColor(FLT.TextC(1,0.82,0.20))
         local hn=FLT.NewFS(hdr, nil,"OVERLAY","GameFontDisableSmall"); hn:SetPoint("RIGHT",-10,0)
         hn:SetText(L["rare drops from a shared recipe pool"])
         -- rebuild exactly this pane (host is shared and may point elsewhere)
@@ -1317,6 +1386,7 @@ local function createDungeonPanel(parent)
           end
         end
       end
+      if FLT.GearMarks then for _,it in ipairs(host.items) do if it.rec.id then FLT.GearMarks.IconArrow(it.icon,it.rec.id) end end end
       lchild:SetHeight(math.max(1,-ly+2))
     end
 
@@ -1344,7 +1414,7 @@ local function createDungeonPanel(parent)
     end
     local fs=FLT.NewFS(f,nil,"OVERLAY","GameFontHighlightSmall"); fs:SetPoint("LEFT",ix,0)
     function f:Set(t,c)
-      fs:SetText(t or ""); local col=c or {0.92,0.90,0.84}; fs:SetTextColor(FLT.SkinC(col[1],col[2],col[3]))
+      fs:SetText(t or ""); local col=c or {0.92,0.90,0.84}; fs:SetTextColor(FLT.TextC(col[1],col[2],col[3]))
       f:SetWidth(ix+math.floor((fs:GetStringWidth() or 40)+0.5)+10)
     end
     f:Set(text,color)
@@ -1355,7 +1425,7 @@ local function createDungeonPanel(parent)
     for _,c in ipairs(chips) do c:ClearAllPoints(); c:SetPoint("TOPLEFT",x,y); x=x+(c:GetWidth() or 60)+6 end
   end
   local function infoRow(parent,y,label,text,valueW)
-    local h=FLT.NewFS(parent,nil,"OVERLAY","GameFontNormalSmall"); h:SetPoint("TOPLEFT",10,y); h:SetWidth(86); h:SetJustifyH("LEFT"); h:SetText(L[label]); h:SetTextColor(FLT.SkinC(1,0.82,0.20))
+    local h=FLT.NewFS(parent,nil,"OVERLAY","GameFontNormalSmall"); h:SetPoint("TOPLEFT",10,y); h:SetWidth(86); h:SetJustifyH("LEFT"); h:SetText(L[label]); h:SetTextColor(FLT.TextC(1,0.82,0.20))
     local b=FLT.NewFS(parent,nil,"OVERLAY","GameFontHighlightSmall"); b:SetPoint("TOPLEFT",100,y); b:SetWidth(valueW or 330); b:SetJustifyH("LEFT"); b:SetText(text or L["Unknown"]); b:SetWordWrap(true)
     return y-math.max(16,b:GetStringHeight() or 16)-8, b
   end
@@ -1403,7 +1473,7 @@ local function createDungeonPanel(parent)
     local box=CreateFrame("Frame",nil,parent); box:SetPoint("TOPLEFT",8,y); box:SetWidth(width or 440)
     if box.SetFrameLevel and parent.GetFrameLevel then box:SetFrameLevel(parent:GetFrameLevel() or 1) end
     Card(box,box,5,{0.50,0.40,0.24,0.90},{0.050,0.048,0.055,0.92},"BACKGROUND",0)
-    local t=FLT.NewFS(box,nil,"OVERLAY","GameFontNormal"); t:SetPoint("TOPLEFT",10,-7); t:SetText(L[title]); t:SetTextColor(FLT.SkinC(1,0.82,0.20))
+    local t=FLT.NewFS(box,nil,"OVERLAY","GameFontNormal"); t:SetPoint("TOPLEFT",10,-7); t:SetText(L[title]); t:SetTextColor(FLT.TextC(1,0.82,0.20))
     local function close(endY) box:SetHeight(math.max(30,y-endY+6)); return endY-14 end
     return box,y-30,close
   end
@@ -1444,7 +1514,7 @@ local function createDungeonPanel(parent)
     local left=dynFrame("Frame"); left:SetPoint("TOPLEFT",0,0); left:SetPoint("BOTTOMLEFT",0,0); left:SetWidth(390)
     framedPanel(left,7)
     listBand(left)
-    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L["Quests"].." | "..#quests); lh:SetTextColor(FLT.SkinC(1,0.82,0.20))
+    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L["Quests"].." | "..#quests); lh:SetTextColor(FLT.TextC(1,0.82,0.20))
     local shareBtn
     -- "Share all Quests" right of the count (6.0.2, user 31.10.: own bent arrow, works anywhere in a group)
     do
@@ -1478,7 +1548,6 @@ local function createDungeonPanel(parent)
       eye.iconGap=0 -- no text: the plate centres the icon on every redraw (else it moved left after a click)
       if eye.icon then eye.icon:ClearAllPoints(); eye.icon:SetSize(18,18); eye.icon:SetPoint("CENTER",0,0); eye.icon:SetTexCoord(showAll and 0 or 0.5,showAll and 0.5 or 1,0,1) end
       eye:SetActive(showAll)
-      do local m=UI.NewMark(eye,L["New in this version."]); m:SetPoint("CENTER",eye,"TOPRIGHT",-2,-2) end -- 6.2.x (TODO.md "Neu-Markierungen")
       eye:SetScript("OnClick",function()
         if type(OneForAllCharDB)=="table" then OneForAllCharDB.dqShowAll=not showAll or nil end
         questSelection[d.key]=1; GameTooltip:Hide(); renderQuests(d)
@@ -1572,16 +1641,16 @@ local function createDungeonPanel(parent)
         -- quest itself in the log; ready = green text + half green row, done = green text + green row
         if row.status == "chain" then
           row.bg:SetColorTexture(FLT.SkinC(0.068,0.070,0.080,0.95))
-          row.name:SetTextColor(FLT.SkinC(0.45,0.85,0.70))
+          row.name:SetTextColor(FLT.TextC(0.45,0.85,0.70))
         elseif row.status == "inlog" or row.status == "ready" or row.status == "completed" then
           row.bg:SetColorTexture(FLT.SkinC(0.068,0.070,0.080,0.95))
-          row.name:SetTextColor(FLT.SkinC(0.25,1,0.35))
-        elseif row.status == "unavailable" then
+          row.name:SetTextColor(FLT.TextC(0.25,1,0.35))
+        elseif row.status == "unavailable" or row.status == "missed" then
           row.bg:SetColorTexture(FLT.SkinC(0.07,0.06,0.05,0.72))
-          row.name:SetTextColor(FLT.SkinC(0.58,0.56,0.52))
+          row.name:SetTextColor(FLT.TextC(0.58,0.56,0.52))
         else
           row.bg:SetColorTexture(FLT.SkinC(0.068,0.070,0.080,0.95))
-          row.name:SetTextColor(FLT.SkinC(0.92,0.90,0.84))
+          row.name:SetTextColor(FLT.TextC(0.92,0.90,0.84))
         end
         if i==newIdx then row.bg:SetColorTexture(FLT.SkinC(0.22,0.155,0.055,0.98,true)) end
       end
@@ -1601,7 +1670,7 @@ local function createDungeonPanel(parent)
       local pane=host
       local chainRows={}
 
-      local qn=dtext(host,"GameFontNormalLarge"); qn:SetPoint("TOPLEFT",18,-16); qn:SetWidth(475); qn:SetJustifyH("LEFT"); qn:SetText(NM(q.name)); qn:SetTextColor(FLT.SkinC(1,0.82,0.20))
+      local qn=dtext(host,"GameFontNormalLarge"); qn:SetPoint("TOPLEFT",18,-16); qn:SetWidth(475); qn:SetJustifyH("LEFT"); qn:SetText(NM(q.name)); qn:SetTextColor(FLT.TextC(1,0.82,0.20))
       -- chips: required level, faction, class, dungeon quest, status
       local chips={}
       chips[#chips+1]=makeChip(host,string.format(L["Req. %s"],tostring(q.required or q.level or "?")))
@@ -1627,7 +1696,7 @@ local function createDungeonPanel(parent)
       -- why it is unavailable, under the status (6.2.6, user 11.11.); the pane is rebuilt when the reason changes
       local builtReason=getDungeonQuestStatus(d, q)=="unavailable" and unavailableText(q) or nil
       if builtReason then
-        local rv; ry,rv=infoRow(rchild,ry,N"Reason",builtReason); rv:SetTextColor(FLT.SkinC(0.80,0.74,0.62))
+        local rv; ry,rv=infoRow(rchild,ry,N"Reason",builtReason); rv:SetTextColor(FLT.TextC(0.80,0.74,0.62))
       end
       -- next to "In log": open the quest in the quest log (user 06.11.; chain quests have it per step below)
       local statusLog=questLogButton(rchild); statusLog:SetQuest(q.id,q.name)
@@ -1674,7 +1743,7 @@ local function createDungeonPanel(parent)
           end
           local stp=FLT.NewFS(row, nil,"OVERLAY","GameFontDisableSmall"); stp:SetPoint("RIGHT",-8,0); stp:SetWidth(stepLoc and 82 or 110); stp:SetJustifyH("RIGHT")
           local stepLog=questLogButton(row); stepLog:SetPoint("RIGHT",stp,"RIGHT",-(stp:GetWidth()+4),0); stepLog:SetQuest(step.id,step.name)
-          chainRows[#chainRows+1]={id=step.id,isCurrent=isCurrent,optional=step.optional,bg=bg,name=nm,state=stp,logBtn=stepLog}
+          chainRows[#chainRows+1]={id=step.id,isCurrent=isCurrent,optional=step.optional,inside=(q.inside and q.inside==step.id) or false,bg=bg,name=nm,state=stp,logBtn=stepLog}
           row:SetScript("OnEnter",function(self)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
             GameTooltip:SetText(NM(step.name) or (L["Quest"].." "..tostring(step.id or "?")),1,0.82,0.20)
@@ -1720,16 +1789,16 @@ local function createDungeonPanel(parent)
         ry=cy
         if #rewards==0 then
           local summary=FLT.NewFS(box,nil,"OVERLAY","GameFontHighlightSmall"); summary:SetPoint("TOPLEFT",10,-28); summary:SetWidth(420); summary:SetJustifyH("LEFT")
-          summary:SetText(q.rewardSummary or L["No item reward is listed in the current beta data for this quest."]); summary:SetTextColor(FLT.SkinC(0.80,0.78,0.72))
+          summary:SetText(q.rewardSummary or L["No item reward is listed in the current beta data for this quest."]); summary:SetTextColor(FLT.TextC(0.80,0.78,0.72))
           ry=cy-math.max(14,summary:GetStringHeight() or 14)
         else
           rewardRows(rewards,N"Quest reward")
           if q.alsoRewards and #q.alsoRewards>0 then
-            local al=dtext(rchild,"GameFontHighlightSmall"); al:SetPoint("TOPLEFT",18,ry-2); al:SetText(L["You will also receive:"]); al:SetTextColor(FLT.SkinC(0.80,0.78,0.72)); ry=ry-20
+            local al=dtext(rchild,"GameFontHighlightSmall"); al:SetPoint("TOPLEFT",18,ry-2); al:SetText(L["You will also receive:"]); al:SetTextColor(FLT.TextC(0.80,0.78,0.72)); ry=ry-20
             rewardRows(q.alsoRewards,N"Quest reward")
           end
           if q.rewardSummary then
-            local sum=dtext(rchild,"GameFontHighlightSmall"); sum:SetPoint("TOPLEFT",18,ry-2); sum:SetWidth(420); sum:SetJustifyH("LEFT"); sum:SetText(q.rewardSummary); sum:SetTextColor(FLT.SkinC(0.80,0.78,0.72)); ry=ry-20
+            local sum=dtext(rchild,"GameFontHighlightSmall"); sum:SetPoint("TOPLEFT",18,ry-2); sum:SetWidth(420); sum:SetJustifyH("LEFT"); sum:SetText(q.rewardSummary); sum:SetTextColor(FLT.TextC(0.80,0.78,0.72)); ry=ry-20
           end
         end
         ry=close(ry)
@@ -1749,7 +1818,7 @@ local function createDungeonPanel(parent)
         statusChip:Set(statusLabel,col); layoutChips(chips,18,-44)
 
         if questStatus=="chain" and stepIdx then statusLabel=statusLabel.." - "..string.format(L["chain step %d of %d"],stepIdx,stepTotal) end
-        statusValue:SetText(statusLabel); statusValue:SetTextColor(FLT.SkinC(col[1],col[2],col[3]))
+        statusValue:SetText(statusLabel); statusValue:SetTextColor(FLT.TextC(col[1],col[2],col[3]))
         local ownInLog=(questStatus=="inlog" or questStatus=="ready") and not stepIdx and getQuestLogInfo(q)
         statusLog:ClearAllPoints(); statusLog:SetPoint("LEFT",statusValue,"LEFT",(statusValue:GetStringWidth() or 40)+8,0)
         statusLog:SetShown(ownInLog and true or false)
@@ -1763,13 +1832,15 @@ local function createDungeonPanel(parent)
           elseif done then cr.bg:SetColorTexture(FLT.SkinC(0.035,0.16,0.055,0.86))
           elseif inLog then cr.bg:SetColorTexture(FLT.SkinC(0.035,0.20,0.065,0.90))
           else cr.bg:SetColorTexture(FLT.SkinC(0.055,0.067,0.080,0.82)) end
-          if cr.isCurrent and not done then cr.name:SetTextColor(FLT.SkinC(1,0.82,0.20)) elseif done or inLog then cr.name:SetTextColor(FLT.SkinC(0.35,1,0.45)) elseif cr.optional then cr.name:SetTextColor(FLT.SkinC(0.62,0.60,0.56)) else cr.name:SetTextColor(FLT.SkinC(0.90,0.88,0.82)) end
+          if cr.isCurrent and not done then cr.name:SetTextColor(FLT.TextC(1,0.82,0.20)) elseif done or inLog then cr.name:SetTextColor(FLT.TextC(0.35,1,0.45)) elseif cr.optional then cr.name:SetTextColor(FLT.TextC(0.62,0.60,0.56)) else cr.name:SetTextColor(FLT.TextC(0.90,0.88,0.82)) end
           local stateText = done and N"Done" or (inLog and N"In log" or (cr.optional and N"Optional" or N"Required"))
-          if cr.isCurrent and not done and not inLog then stateText = N"Dungeon quest" end
+          -- q.inside (6.2.14, Discord 22.11.: The Drowned City): the step done in the dungeon is the "Dungeon quest", the listed
+          -- quest only the turn-in with the rewards
+          if (cr.inside or (cr.isCurrent and not q.inside)) and not done and not inLog then stateText = N"Dungeon quest" end
           cr.state:SetText(L[stateText])
           cr.logBtn:ClearAllPoints(); cr.logBtn:SetPoint("RIGHT",cr.state,"RIGHT",-((cr.state:GetStringWidth() or 30)+6),0)
           cr.logBtn:SetShown(inLog and true or false)
-          if cr.isCurrent and not done then cr.state:SetTextColor(FLT.SkinC(1,0.82,0.20)) elseif done or inLog then cr.state:SetTextColor(FLT.SkinC(0.35,1,0.45)) else cr.state:SetTextColor(FLT.SkinC(0.66,0.66,0.66)) end
+          if cr.isCurrent and not done then cr.state:SetTextColor(FLT.TextC(1,0.82,0.20)) elseif done or inLog then cr.state:SetTextColor(FLT.TextC(0.35,1,0.45)) else cr.state:SetTextColor(FLT.TextC(0.66,0.66,0.66)) end
         end
         refreshItemVisuals(pane.items)
       end
@@ -1828,7 +1899,7 @@ local function createDungeonPanel(parent)
     local left=dynFrame("Frame"); left:SetPoint("TOPLEFT",0,0); left:SetPoint("BOTTOMLEFT",0,0); left:SetWidth(390)
     framedPanel(left,7)
     listBand(left)
-    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L[d.raid and N"Attunement" or N"Key"]); lh:SetTextColor(FLT.SkinC(1,0.82,0.20))
+    local lh=dynText(left,"GameFontNormalLarge"); lh:SetPoint("TOPLEFT",16,-14); lh:SetText(L[d.raid and N"Attunement" or N"Key"]); lh:SetTextColor(FLT.TextC(1,0.82,0.20))
     if split then
       local allianceBtn=UI.GoldButton(left,L["Alliance"],92,22,nil,12); allianceBtn:SetPoint("TOPRIGHT",-108,-10)
       local hordeBtn=UI.GoldButton(left,L["Horde"],92,22,nil,12); hordeBtn:SetPoint("TOPRIGHT",-12,-10)
@@ -1902,7 +1973,7 @@ local function createDungeonPanel(parent)
       local step=e.step
       local stepStatusRow
       local t=dynText(host,"GameFontNormalLarge"); t:SetPoint("TOPLEFT",18,-16); t:SetWidth(475); t:SetJustifyH("LEFT")
-      t:SetText(NM(step and step.name or k.name)); t:SetTextColor(FLT.SkinC(1,0.82,0.20))
+      t:SetText(NM(step and step.name or k.name)); t:SetTextColor(FLT.TextC(1,0.82,0.20))
       -- chips
       local chips={}
       local statusChip
@@ -1988,7 +2059,7 @@ local function createDungeonPanel(parent)
           statusChip:Set(label,col)
           if stepStatusRow then
             local sv=stepStatusRow.value
-            sv:SetText(label); sv:SetTextColor(FLT.SkinC(col[1],col[2],col[3]))
+            sv:SetText(label); sv:SetTextColor(FLT.TextC(col[1],col[2],col[3]))
             stepStatusRow.log:ClearAllPoints(); stepStatusRow.log:SetPoint("LEFT",sv,"LEFT",(sv:GetStringWidth() or 40)+8,0)
             stepStatusRow.log:SetShown(st=="inlog" or st=="ready")
           end
@@ -2012,8 +2083,8 @@ local function createDungeonPanel(parent)
           e.bg:SetFill(s=="completed" and 0.10 or nil,0.34,0.12,0.42)
           e.bg:SetHalfFill(s=="ready" and 0.10 or nil,0.34,0.12,0.42)
           e.bg:SetColorTexture(FLT.SkinC(0.068,0.070,0.080,0.95))
-          if s=="completed" or s=="inlog" or s=="ready" then e.name:SetTextColor(FLT.SkinC(0.25,1,0.35))
-          else e.name:SetTextColor(FLT.SkinC(0.92,0.90,0.84)) end
+          if s=="completed" or s=="inlog" or s=="ready" then e.name:SetTextColor(FLT.TextC(0.25,1,0.35))
+          else e.name:SetTextColor(FLT.TextC(0.92,0.90,0.84)) end
           if on then e.bg:SetColorTexture(FLT.SkinC(0.22,0.155,0.055,0.98,true)) end
         elseif on then e.bg:SetColorTexture(FLT.SkinC(0.22,0.155,0.055,0.98,true))
         else e.bg:SetColorTexture(FLT.SkinC(0.090,0.078,0.050,0.96)) end
@@ -2035,7 +2106,12 @@ local function createDungeonPanel(parent)
     local d=selectedDungeon; if not d then return end
     dtitle:SetText(DN(d.name))
     local ap=dungeonBackdrop(d.key,"hdr")
-    if ap then
+    if FLT.DUNGEON_LOADSCREENS and FLT.DUNGEON_LOADSCREENS[d.key] and setLoadscreen(detailArt,d.key,300,54) then
+      -- loading screen: fades out to the right like the "_hdr" picture, so the title stays readable
+      if not detailArt._ofaFade then detailArt._ofaFade=alphaFade(detailArt,"HORIZONTAL",1,0) end
+      detailArt:Show(); detailArtFrame:Show()
+    elseif ap then
+      if detailArt._ofaFade then alphaFade(detailArt,"HORIZONTAL",1,1); detailArt._ofaFade=nil end
       FLT.SetTex(detailArt, ap); detailArt:SetTexCoord(0,1,0,1); detailArt:Show(); detailArtFrame:Show()
     else
       detailArt:Hide(); detailArtFrame:Hide()
@@ -2058,7 +2134,7 @@ local function createDungeonPanel(parent)
     end
     back:SetLabel(L[d.raid and N"Raids" or N"Dungeons"])
     keyBtn:SetLabel(L[d.raid and N"Attunement" or N"Key"])
-    dmeta:SetTextColor(FLT.SkinC(0.85,0.83,0.78))
+    dmeta:SetTextColor(FLT.TextC(0.85,0.83,0.78))
     local hasKeys=dungeonKeys(d)~=nil
     if not hasKeys and mode=="key" then mode="bosses" end
     keyBtn:SetShown(hasKeys)
@@ -2083,6 +2159,7 @@ local function createDungeonPanel(parent)
   -- bossName (optional): select that boss ("trash mobs" = the trash loot entry).
   -- openMode (optional): "map" opens the dungeon map.
   -- questID (6.2.2, Gear Planner, user 09.11.): open the Quests view on that quest, in your faction's list
+  UI.SelectedDungeon=function() return selectedDungeon end -- FLT.DungeonToOpen (QuestShare.lua)
   UI.OpenDungeon=function(target, bossName, openMode, questID)
     if not target then return end
     selectedDungeon=target; mode=openMode or "bosses"; browse:Hide(); detail:Show()

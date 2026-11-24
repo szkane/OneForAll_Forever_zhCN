@@ -27,13 +27,14 @@ local META = {
   ["Scarlet Monastery: Armory"] = {key="smarm", instanceID=189, short="SM: Armory", uiMaps={304}, territory="Horde", mapZone="Tirisfal Glades", mapX=82.6, mapY=33.8, minLevel=36, coordsUnverified=true},
   ["Razorfen Downs"] = {key="rfd", instanceID=129, territory="Horde", mapZone="The Barrens", mapX=49.0, mapY=93.9, minLevel=37, coordsUnverified=true},
   ["Scarlet Monastery: Cathedral"] = {key="smcath", instanceID=189, short="SM: Cathedral", uiMaps={305}, territory="Horde", mapZone="Tirisfal Glades", mapX=82.6, mapY=33.8, minLevel=38, coordsUnverified=true},
-  -- entrances (all unverified in game): Krol'dok foreverchanges.pro ("a fortress on a hill at about 48.6, 26.3"); 6.2.7-beta16
+  -- entrances (all unverified in game): Krol'dok 37.5, 39.0 (6.2.13, Discord tovox 20.11. with a screenshot at the real entrance;
+  -- before foreverchanges.pro "a fortress on a hill at about 48.6, 26.3"); 6.2.7-beta16
   -- (user's list 13.11., checked against warcrafttavern.com): Alcaz the portal in the basement of the northern prison building
   -- (mmonster 75.5, 13.7; Warcraft Tavern "around 75, 15"), Drowned City underwater off Stranglethorn past the Vile Reef
   -- (Sunken Hollow, about 21.4, 27.9), Blackmaw Hold the furbolg tunnel with the meeting stone in Azshara (38.4, 32.6; Warcraft
   -- Tavern 38.7, 33.4 - the portal itself is deep inside, Winterspring 66.6, 84.4), Shaper's Terrace the titan gate on the
   -- hill above Marshal's Refuge (48.1, 6.1)
-  ["Krol'dok Stronghold"] = {key="kroldok", territory="Contested", mapZone="Riverglades", mapX=48.6, mapY=26.3, coordsUnverified=true, betaNew=true, minLevel=40},
+  ["Krol'dok Stronghold"] = {key="kroldok", territory="Contested", mapZone="Riverglades", mapX=37.5, mapY=39.0, betaNew=true, minLevel=40},
   ["Uldaman"] = {key="uldaman", instanceID=70, territory="Contested", mapZone="Badlands", mapX=44.6, mapY=12.1, minLevel=41, coordsUnverified=true},
   ["Zul'Farrak"] = {key="zf", instanceID=209, territory="Contested", mapZone="Tanaris", mapX=38.7, mapY=20.1, minLevel=44, coordsUnverified=true},
   ["Maraudon"] = {key="maraudon", instanceID=349, territory="Contested", mapZone="Desolace", mapX=29.1, mapY=62.5, minLevel=46, coordsUnverified=true},
@@ -107,6 +108,7 @@ local function convertQuest(q)
     startItem=q.startItem and itemRec(q.startItem) or nil,
     noteItem=q.noteItem and itemRec(q.noteItem) or nil,
     liveXPFallback=q.liveXPFallback,
+    inside=q.inside, -- the chain step done in the dungeon when this quest is only the turn-in (6.2.14)
   }
 end
 
@@ -116,7 +118,10 @@ local function convertBoss(b)
   return {
     name=b.name,
     npcID=b.npcID,
-    rare=b.rare,
+    -- optional (6.2.16, user 23.11.: like Dungeon Journal - summoned / quest bosses): not needed for a finished run, so it
+    -- counts as rare everywhere; only its label says "Optional"
+    rare=b.rare or b.optional,
+    optional=b.optional,
     description=b.description,
     icon=b.icon,
     customIcon=b.customIcon,
@@ -486,15 +491,15 @@ FLT.BOSS_LEVELS = {
   [246020] = "33", -- Shade of the Archmage
   -- The Drowned City (6.2.7-beta8, user 13.11.2026: values from screenshots / another AI, source not known - the user's
   -- decision, see CLAUDE.md; a level learned in game by targeting the boss is shown instead once known)
-  [270882] = "37", -- Zul'Alai
-  [270883] = "38", -- Var'Taka
-  [270884] = "38", -- Captain Dreadrise
-  [270885] = "39", -- Deathless Marrow
-  [270887] = "38", -- Primeval Elemental
-  [270888] = "38", -- Gill (rare)
+  [258905] = "37", -- Zul'Alai
+  [258924] = "38", -- Var'Taka
+  [260042] = "38", -- Captain Dreadrise
+  [260202] = "39", -- Deathless Marrow
+  [263886] = "38", -- Primeval Elemental
+  [264177] = "38", -- Gill (rare)
   [264172] = "38", -- Umbra (rare)
   [260468] = "38", -- "Pyromancer" Braxton (rare)
-  [270886] = "40", -- Min'loth the Serpent
+  [260243] = "40", -- Min'loth the Serpent
   -- Krol'dok Stronghold (6.2.7-beta9, user 13.11.2026: "bei kroldok stronghold auch noch die Boss level eintragen" - same
   -- source and decision as The Drowned City above)
   [258966] = "42", -- Slavecrusher Grox
@@ -531,4 +536,18 @@ FLT.BOSS_LEVELS = {
   [257016] = "52", -- Katerina the Cleaner
   [256236] = "51", -- The Questioner
   [255702] = "53", -- Blazeroar
+  -- 6.2.16-beta3 (user 23.11.2026): the optional / quest bosses of the classic dungeons from CMaNGOS classic-db creature_template
+  -- (MinLevel - MaxLevel); Lordaeron Captain and Mana Wraith from the user's list (another AI, citing WoWCensus / Warcraft Wiki /
+  -- Efficient Games) - plain game facts, a level learned in game wins
+  [16059] = "60", -- Theldren
+  [9543] = "53", -- Ribbly Screwspigot
+  [16080] = "60", -- Mor Grayhoof
+  [11032] = "60", -- Malor the Zealous
+  [11120] = "60", -- Crimson Hammersmith
+  [11121] = "61-62", -- Black Guard Swordsmith
+  [11058] = "61", -- Ezra Grimm
+  [16101] = "59-60", -- Jarien and Sothos
+  [7797] = "46", -- Ruuzlu
+  [255699] = "19", -- Lordaeron Captain
+  [246931] = "27-28", -- Mana Wraith
 }

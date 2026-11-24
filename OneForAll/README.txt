@@ -71,6 +71,237 @@ and add the file to OneForAll.toc before UI\MainFrame.lua.
 Changelog (newest first)
 ========================
 
+6.2.16 - Hotfix: boss lists for a clean dungeon tracker
+=======================================================
+- Boss lists checked against Dungeon Journal, so the dungeon tracker finishes runs cleanly: quest and event enemies are no
+  longer listed as bosses (Veng and Maraudos in Maraudon, Verek, Mizzle the Crafty, the Scourge Invasion bosses, Stratholme
+  Courier, Spawn of Hakkar, Zarla Ober, Zin'aka).
+- New "Optional" bosses (own row in the tracker, not needed to finish a run): summoned and quest bosses such as Theldren, Mor
+  Grayhoof, Lord Valthalak, Jarien and Sothos, Ribbly Screwspigot, Sabella No-Eyes, Baron Aquanis, Princess Moira, the Fel
+  Steed, Postmaster Malown and the Stratholme smiths.
+- Rare instead of needed: Isalien, Blind Hunter, Earthcaller Halmgar, Kormok, Death Knight Darkreaver; Pyromancer Loregrain is
+  a normal boss now.
+- The Drowned City: the bosses use their real NPC IDs; Var'Taka is listed once.
+- Boss levels for the optional bosses, Ruuzlu, the Lordaeron Captain and the Mana Wraith.
+- Boss portraits: a boss without a known model (e.g. Sabella No-Eyes) asks the game for it.
+
+6.2.15 - Dungeon tracker finds more kills and the right wing
+============================================================
+- Dungeon tracker: boss fights are recognised by their number (the same in every client language), with every boss of a
+  fight (Chief Ukorz with Ruuzlu, the Seven, the Lost Dwarves, Rend with Gyth); a boss counts as killed when you see its corpse
+  or loot something only it drops; boss names are learnt in your client's language. A rare boss seen alive glows.
+- Dungeon tracker: Upper Blackrock Spire, the Dire Maul wings and the Scarlet Monastery wings share one instance with their
+  other wings - the tracker now finds the right wing by the creatures you see and kill there (and Blackrock Spire's room
+  names), also after a reset or in other client languages. Before, a UBRS run showed as LBRS.
+- Dungeon tracker: a boss of the other wing killed in the same instance (LBRS first, then UBRS) ends the run and starts one
+  for that wing, counted from the first mob you killed there. In these dungeons a click on the dungeon's name chooses the
+  wing by hand (a new run when bosses are already dead); a boss kill still switches it.
+- Zul'Farrak: the Sandfury Executioner is no longer listed as a boss.
+- Boss portraits for 18 classic bosses that showed a question mark (Ruuzlu, Onyxia, the Seven, Stratholme / Scholomance /
+  Dire Maul event bosses and more); a boss without a model in our data asks the game's own Encounter Journal (Umbra, War
+  Handler Ashka, Overlord Mugg).
+
+6.2.14 - Dungeon tracker, History, OneForAll in colour and many fixes
+=====================================================================
+- New: Dungeon tracker (on by default; Quality of Life > Interface > Dungeons & Raids, with a "Test" button): a small window
+  in dungeons and raids with the run's time (best time, difference when finished), the mobs' XP, the gold, the instances of
+  this hour (one per instance copy) and a portrait per boss - red X when dead, green arrow for an upgrade in its loot, star
+  for your wishlist, "!" when a quest needs it; rare bosses in their own row (not needed to finish a run). Left-click a boss:
+  OneForAll on that boss, right-click: its loot under the tracker. Quest and map buttons, the dungeon's picture behind it,
+  the cog for its settings (hide time / XP / gold / bosses, bosses per row 4-6, lock, opacity), drag to move, corner to
+  resize, X or /ofa tracker hides it until you leave the dungeon, /ofa tracker test. A reset dungeon starts a new run by itself.
+- New: Dungeons & Raids > History - every run of this character with time, deaths, mobs, XP, gold, the bosses with their
+  kill time and your loot, best and average time per dungeon.
+- New: the dungeon map crosses off the bosses killed in your current run.
+- New: Settings > Window - your own background colour and text colour ("Default" brings the normal look back).
+- New: Crafting List breaks bars down into ore (smelting recipes); Hunter Pets: 167 more beasts that teach an ability rank.
+- Armory: Bind on Equip world drops in the suggestions ("World drop"); PvP pieces marked in the BiS List; no more "Not in
+  Forever yet" sets; hunters get no thrown weapons; class quest rewards from dungeons only for that class.
+- Gear Planner: no more lag in full cities and no freezes with big lists (Cheap Upgrades, "All slots") - it loads missing
+  items first ("Loading items") and works in small steps.
+- Gear Value: grey "About the same value" line; no error with "Gear Value shows: Both".
+- Cheap Upgrade Scan: clear steps (Waiting for server / Reading % / Loading items) and up to 60 seconds wait for the server.
+- BiS List: newest lists from wowtbc.gg, new Survival Melee for hunters.
+- Fixes: short green stats only in the game's own tooltips (Dugi Guides error); no Duskwood Missions at Field Captain
+  Palandar; Forever totem chains and Skyborne class quests; dungeon quests that can no longer be taken show "No longer
+  available"; The Drowned City (Horde) dungeon quest; no buff reminder for another class's buff; main tabs and profession
+  tabs fit longer languages; spell rank update with the Gamepad UI; gold "This session"; Shining Silver Breastplate at 130;
+  two recipe fixes; new ley lines in Winterspring and Mount Hyjal.
+- Quest data: QuestieDB e3c3bc4.
+
+6.2.13 - BiS List, Cheap Upgrades, new stat weights and many fixes
+==================================================================
+Armory
+- New tab "BiS List" in the Gear Planner: the WoW Forever "Pre Raid" BiS lists of wowtbc.gg for every class and spec - pick a
+  class and a spec (yours at first), the items per slot with their sources, the BiS pick marked. More lists will follow.
+- New tab "Cheap Upgrades": Bind on Equip gear from the auction house that improves your gear, up to a highest price you set
+  (silver or gold), best gain first; per slot or "All slots", with the level, armor and weapon filters. Gear that needs a
+  profession skill only shows when you have it. The search box moved one row down; the warning sign next to the tabs is gone.
+- New button "Cheap Upgrade Scan" on the Buy page of the auction house: scans the whole auction house (once every 15 minutes)
+  and keeps the cheapest price of every Bind on Equip piece of gear - items with a random bonus ("of the Eagle") each with
+  their own price and stats. A chat line when it is done; Cheap Upgrades show how old the last scan is. Without a scan the
+  prices come from Auctionator. Switch: Quality of Life > Loot & Vendors.
+- Gear Value: new stat weights from Geared Forever by fistedwaffles05 (built for WoW Forever, GPL-3) for every class, spec and
+  level; Haste, Expertise and Spell Penetration count now (also in the own weights editor). A worn item without value is no
+  longer "slot empty".
+- Quality of Life: "Gear Value shows" - Whole gear (as before), Item against item, or Both ("65% (overall 6%)").
+
+Quality of Life
+- New entry "Miscellaneous" with "Skip the talk at service NPCs" (vendor, bank, trainer, flight master, auctioneer, stable
+  master, guild bank, tabard vendor, battlemaster - "All" at the top; all off at first; also found by searching "gossip"),
+  flight times, camera zoom, hiding error messages, thanking for buffs and all chat options (the "Chat" entry is gone).
+- Move Blizzard windows: a window whose saved place is off the screen is put back onto it; the full screen world map stays in
+  the middle.
+- Quicker loot: no longer loops with full bags (the game froze or disconnected while the loot window stayed open), and works
+  with the auto loot key set to "None". The Bags full helper no longer moves on every check, and loot worth exactly as much
+  as the cheapest item in your bags is no longer offered for a swap (thanks to emzime for finding the loop).
+- Buff reminder: the buff list is per character now. Sell junk also sells from the reagent bag.
+- With Leatrix Plus the OneForAll button follows the logo color. Only this version's new options keep a yellow "!".
+
+Dungeons & quests
+- Dungeon maps for The Drowned City, Blackmaw Hold, Alcaz Prison, Shaper's Terrace and Krol'dok Stronghold (from Forever
+  Simple World Map by Tarolg, with his agreement), the entrances of Alcaz Prison, The Drowned City and Krol'dok Stronghold,
+  and the Sunken Temple statues numbered 1-6 in the order they must be used. Krol'dok Stronghold's entrance moved to the
+  real spot (Riverglades 37.5, 39.0).
+- Quest data from the newest QuestieDB: about 130 new quests on the world map, corrected quest givers and quest item drops;
+  quests the game no longer offers are left out; Image of Archmage Modera for both factions.
+- Sunken Temple: the Alliance quest chain for Alliance characters; Scarlet Monastery Library: "In the Name of the Light";
+  Friend of the Library shows the giver of your faction. "Share all Quests" shares one quest per click.
+- Map Landmarks: 7 more ley lines from players' reports.
+
+Professions & books
+- Skill-Up Helper / Profit: no reagents from vendors with a limited stock (WoW Forever's vendor data), a vendor only when it
+  is not dearer than the auction house, the 1 hour transmutes count as cooldowns; the price note no longer lies under the
+  column heads.
+- A profession you dropped or changed is forgotten again.
+- Library Books: books marked by hand count in the set totals; two Eastern Plaguelands locations corrected.
+
+6.2.12 - Guild Games, Skill-Up buy or craft, hunter pet ranks from the game and many fixes
+==========================================================================================
+Special thanks to Deaders for testing this version, and to Gälda, Ritter Roulade and Deaders for testing the Guild Games.
+- New: Guild Games - Death Roll, High / Low and Tic Tac Toe with your guild members in their own window, open tables to join,
+  optional gold stakes (only written down - you trade the gold yourselves) and your own history. Switch it on in Quality of
+  Life > Guild > "Play with Guildies" (off by default); the "Start" button below it, the info bar element "Guild Games",
+  /ofa play or a key binding open the window. Players who go offline leave the table; a new dealer takes over.
+- Skill-Up guide: new section "Buy ready-made or craft" - bolts, leather, bars and other intermediates bought finished
+  instead of crafted, with the cost difference; a click switches. "Send to Auctionator" also takes the materials under
+  "Farm or find". The "Open guide" button is green.
+- Skill-Up Helper and Profit: new switch "Don't use own materials" (off by default) - nothing from your bags, bank or other
+  characters is used, every material is bought or farmed. Profit says why when nothing is found.
+- Hunter Pets: every rank is read straight from the game (also at login) and recognised from the "You have learned"
+  message, without the Beast Training window; ranks are no longer lost when Beast Training is opened with another pet;
+  right-click a rank to mark it yourself.
+- Quality of Life > World Map: "Low level quests (grey)" (off by default) and "Hide walking routes" of quest givers.
+- Quality of Life > Loot & Vendors: choose the "Junk list key" (Alt + right-click stays the default).
+- Resize Blizzard windows: hold Ctrl and the right mouse button (a plain right-click no longer starts resizing).
+- Info bar: "Remove a character from the gold list" for deleted characters; the gold of your characters is saved as soon
+  as it changes.
+- Gear Planner: no suggestions from raids that are not open in WoW Forever (Ahn'Qiraj, Naxxramas, Blackwing Lair, Molten
+  Core, Zul'Gurub) or crafts that need them; Onyxia's Lair, Hyjal Summit and Barrow Deeps from 9 December 2026. Quest chains
+  (e.g. the Heroism set) only show the steps of your faction and class.
+- Dungeons: every dungeon quest checked against the quest database (quests that do not belong removed, names and levels
+  corrected); Dalaran's open-city quests removed; Stratholme's Dead Man's Plea chain fits your faction and class;
+  Krol'dok Stronghold: Eye of Mugg chain, quest givers, notes and a Key page for the Krol'dok Compound Key.
+- Drop chances: about 250 more, measured in WoW Forever; 77 wrong boss loot entries removed.
+- Map Landmarks: ley lines / Elemental Convergences only at confirmed spots again (far fewer pins).
+- Map: zone transition signs can be clicked again with the mouse while a controller is plugged in.
+- Disenchant value: right under Auctionator's Auction line without moving other tooltip lines (ItemTree), and shown on
+  every item tooltip again.
+- Fixes: the first open of the window and M in a dungeon no longer stop half way in combat; unlearned professions no longer
+  stay learned and the professions overview updates right away; quest marks no longer error with BlizzThreatPlates;
+  the Guild Games "Start" button is greyed out while switched off; quest data updated.
+
+6.2.11 - Quest mark position by dragging, black logo, more Forever quest data and many fixes
+============================================================================================
+- Quest marks on nameplates: the position drop-down is replaced by a sample nameplate in Quality of Life > Quests -
+  drag the sword / bag anywhere around it, also below the plate; "Reset" puts it back. The progress text sits on the
+  outer side. Works with the game's nameplates and with nameplate addons like Platynator and Plater (the mark sits at
+  their health bar, at a normal size). No more "Can't measure restricted regions" errors.
+- Quest marks on nameplates: also on the mobs of the new WoW Forever quests (about 770 more mobs).
+- Quality of Life > Interface > Minimap: new logo color "Black" and a "Logo size" slider (60 - 150 %) for the OneForAll
+  minimap button and the collector button.
+- Gear Planner: about 330 more quest rewards of the new WoW Forever quests. Two different quests with the same name show
+  their quest giver, e.g. "Khan Jehn (Orgrul)" and "Khan Jehn (Nerlokh)" (Discord).
+- Gear Planner: suggestions no longer go missing after a /reload or while your worn gear is still loading - before, items
+  the game had not loaded yet were judged "no upgrade" until gear or spec changed (dungeon items gone) (Discord).
+- Hunter pets: every ability rank counts on its own - knowing Claw 4 no longer marks Claw 1-3 as learned, and an ability
+  counts only once Beast Training lists it, not when you tame the beast. The Pet Trainer list shows a missing lower rank.
+  New option "Also lower ranks" in Popups & Alerts: the pet ability alert also for a lower rank (off by default) (Discord).
+- Hunter pets: the "pet ability nearby" alert can be closed in combat again and no longer covers group invites (Discord).
+- Check low spell ranks: also spells bound in the game's Click Casting, shown with "(Click Casting)" (Discord).
+- Quest XP on the experience bar: works with Bartender4 and uses the bar that is shown (Discord).
+- Minimap button collector: buttons like WIM's that put themselves back on the minimap stay in the bar (Discord).
+- Scarlet Monastery: reopening the window inside a wing keeps the wing you looked at (Discord).
+- Dungeons & Raids: German, French, Spanish and Portuguese clients show the wing again (Scarlet Monastery, Dire Maul,
+  Blackrock Spire); a boss's note line sits right of the portrait (Discord).
+- Removed what is not in WoW Forever: The Heart of the Void, Goblin Lockpicks, Alonso's Dragonslayer quests, Hammer of
+  the Righteous at the class trainer (Discord).
+- Hide error messages stays on even when the game or another addon turns the messages back on (Discord).
+- Quest sharing: no blocked action in combat (Discord).
+- Map Landmarks: Skyborne Ley Lines and Elemental Convergences from SLLCM 1.3.0 plus players' reports.
+- Quest data from the newest QuestieDB.
+
+6.2.10 - New dungeon pictures, armor / weapon type filter, Armory performance and many fixes
+===========================================================================================
+- Turn in quests automatically: safer with reward choices - it waits a moment, checks the number of choices again and
+  in the quest log, and leaves the quest to you on any doubt (Discord).
+- Dungeons & Raids: new dungeon pictures from the game's own loading screens - in the list (full row height, soft edges),
+  in the header and as the colour of the detail background. Scarlet Monastery wings, Upper Blackrock Spire and Dire Maul
+  East / North have their own pictures; the raids too (Barrow Deeps with a new picture, Hyjal Summit with the game's
+  loading screen). The addon got about 20 MB smaller (the old pictures are gone).
+- Dungeons & Raids: boss loot and quest rewards show the green arrow on items that are an upgrade for you (like the
+  bags and the quest window).
+- Gear Planner filter menu: "Armor type" and "Weapon type" are always there and open their own list to the right.
+  Weapon type has One-Hand, Two-Hand and Ranged (a click switches all of them, the mouse on them shows each type) and
+  Shields (Discord).
+- Info bar: the clock shows 12 or 24 hours like the game's clock ("24-hour mode" at the minimap clock).
+- Map Landmarks: the flight masters of the Riverglades are on the map (Discord).
+- Dungeons & Raids: Blackfathom Deeps lists the warlock quest "The Orb of Soran'ruk" too; "A Dynamite Plan" asks for
+  Rough Dynamite, not Coarse Dynamite (Discord).
+- Skill-Up Helper (Alchemy): the Discolored Healing Potions - Lesser at 85, Major at 270; the Minor and Major ones are
+  taught by the Odd Child / Apothecary Renferrel too (Discord).
+- Quest loot sparkles: switching it off sets the game's loot glow back to off, so quest givers stop glowing (after a
+  restart); the option tells that NPCs glow too while it is on (Discord).
+- Move Blizzard windows: the Cooldown Settings window can be moved (Discord).
+- With a controller connected: clicking a zone transition sign on the world map no longer switches the map, and "Open in
+  quest log" only selects the quest (you open the log yourself) - both broke the pad controls until /reload (Discord).
+- Class trainer window (druid): the Bear Form quest is no longer listed again once Dire Bear Form is learned (Discord).
+- Dungeons & Raids: inside Scarlet Monastery the tab opens the wing you are in, not always the Graveyard (English
+  clients; the wing is told by the place name on the minimap; Discord).
+- Tooltips of players, enemies and NPCs in the world fade out at once again when the mouse leaves them - our extra
+  lines (target, NPC quests) kept them up for 2 seconds and more (Discord).
+- Bags full helper: drag it anywhere (the place is kept), Esc closes it, and a Soul Shard from Drain Soul no longer
+  opens it (Discord).
+- Info bar: with the combined bag, Gold and Free bag slots open the bags through the game's backpack button - with a
+  controller the pad controls no longer break until /reload (Discord).
+- Dungeon quests: "Rumi of Gnomeregan: The Collected Works" (a Library Book) is no longer listed under Gnomeregan (Discord).
+- Dungeon quests: Razorfen Downs lists "An Unholy Alliance" once (the Small Scroll step belongs to Razorfen Kraul and is
+  shown in the quest chain).
+- Move Blizzard windows: inspecting a player from the right-click menu no longer breaks right-clicking names and chat
+  links until /reload (since 6.2.9; Discord). Windows that load later are set up a moment after loading, and only the
+  world map passes the mouse hover on to other addons' text under its title bar.
+- Crafting List: adding recipes while the list already has some asks whether to clear it first ("Clear list" / "Keep
+  and add" / Cancel). Profit asks every time; the "+ List" button of a recipe asks once until the list is empty again.
+- Crafting List: materials a vendor sells have a map button to the nearest vendor of your faction who sells them, and a
+  "Send to Auctionator" button puts the missing materials into Auctionator as a shopping list (vendor items left out).
+- Guild members on the world map: dots on top of each other share one tooltip with every name, level and class.
+- Gear Planner: an item's upgrade judgement is kept until your gear, talents or level change, and items the server never
+  answers stop being asked for - fewer spikes with many armor types and "All slots" (Discord).
+- Gear Planner: "All slots" with a wide level range (or "All") no longer lags without end. Items the game does not have
+  yet are loaded in small batches, items the server does not know are left out, and the Armory redraws less often while
+  items arrive (Discord).
+
+6.2.9 - Trainer window, map and Skill-Up fixes
+==============================================
+- Class trainer window: rank 1 of many spells (Swipe, Faerie Fire, Rake, Shred, Thorns ...) was listed at the level and
+  with the fee of the highest rank, and lower ranks seemed to be missing (since 6.2.8; Discord). Every rank keeps its own
+  level and fee again; the fees saved by 6.2.8 are dropped once and read again at the next trainer visit.
+- Move Blizzard windows: other addons' text at the top of the map (Leatrix Plus' Wowhead link) can be hovered and copied
+  again; dragging the map by its title bar still works (Discord).
+- Skill-Up guide: Forever's own recipes are only planned when it is known who teaches them, or a trainer offered them
+  to you. The Discolored Healing Potions point to the Odd Child (Westfall) / Apothecary Renferrel (Silverpine Forest)
+  instead of your alchemy trainer, who does not teach them (Discord).
+
 6.2.8 - Dungeon quest chains and rewards, Brazilian Portuguese
 ==============================================================
 - Dungeon quests: every dungeon quest checked against QuestieDB and Wowhead Forever. 48 missing quest chains and

@@ -193,9 +193,6 @@ FLT.DUNGEON_REGISTRY["Zul'Farrak"] = {
             loot = {
                 {18082, "Zum'rah's Vexing Cane", "Two-Hand, Staff", 3},
                 {18083, "Jumanza Grips", "Hands, Cloth", 3},
-                {274638, "Sandfury Pauldrons", "Shoulder, Mail", 3},
-                {274639, "Sacrificial Chain Vest", "Chest, Mail", 3},
-                {274641, "Theka's Last Breath", "Trinket", 3},
                 {274642, "Blood Ritual Ring", "Finger", 3},
             },
         },
@@ -209,10 +206,8 @@ FLT.DUNGEON_REGISTRY["Zul'Farrak"] = {
             -- fights with Nekrum Gutchewer; Wowhead Forever zone drops 13.11.2026
             name = "Ruuzlu",
             npcID = 7797,
+            displayID = 6687, -- CMaNGOS classic-db creature_template (user 23.11.2026)
             loot = {
-                {274643, "Gutcutter Hatchet", "Thrown, Thrown", 3},
-                {274644, "Undying Headdress", "Head, Mail", 3},
-                {274645, "Desert Ziggurat Drape", "Back", 3},
                 {274654, "Sandfury Guillotine", "Two-Hand, Axe", 3},
                 {274655, "Peacekeeper Wand", "Ranged, Wand", 3},
             },
@@ -254,9 +249,6 @@ FLT.DUNGEON_REGISTRY["Zul'Farrak"] = {
             loot = {
                 {9467, "Gahz'rilla Fang", "One-Hand, Dagger", 3},
                 {9469, "Gahz'rilla Scale Armor", "Chest, Mail", 3},
-                {274651, "Zealot Plate", "Chest, Plate", 3},
-                {274652, "Wall of Water", "Off Hand, Shield", 3},
-                {274653, "Deep Ritual Girdle", "Waist, Mail", 3},
                 {274657, "Hydra Leather Legs", "Legs, Leather", 3},
             },
         },
@@ -272,13 +264,7 @@ FLT.DUNGEON_REGISTRY["Zul'Farrak"] = {
                 {11086, "Jang'thraze the Protector", "Main Hand, Sword", 3},
             },
         },
-        {
-            name = "Sandfury Executioner",
-            npcID = 7274,
-            displayID = 6440,
-            description = "Carries the Executioner's Key for the prisoner cages.",
-            loot = {},
-        },
+        -- Sandfury Executioner (7274) is no boss here: only an elite with the cage key (user 23.11.2026, like other journals)
         {
             name = "Zerillis",
             npcID = 10082,
@@ -304,8 +290,6 @@ FLT.DUNGEON_REGISTRY["Zul'Farrak"] = {
             loot = {
                 {12471, "Desertwalker Cane", "Held In Off-Hand", 3},
                 {12469, "Mutilator", "Two-Hand, Sword", 3},
-                {274659, "Bloodsand Belt", "Waist, Plate", 3},
-                {274660, "Sandarr's Shoulders", "Shoulder, Mail", 3},
             },
         },
     },

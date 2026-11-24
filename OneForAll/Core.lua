@@ -30,6 +30,8 @@ function FLT.ProfKey(name)
   end
   return profByName[name]
 end
+-- true once the client knows every profession spell's name (ProfKey can map all of them; early after login it can't)
+function FLT.ProfKeyReady() if not profByName then FLT.ProfKey("") end; return profByName ~= nil end
 
 -- Safe calls for event handlers: an error is caught instead of popping up again and
 -- again (e.g. in combat, when the Forever client hands out "secret" values). The
@@ -343,6 +345,10 @@ SlashCmdList.ONEFORALL = function(cmd)
     FLT:Refresh()
   elseif cmd == "craft" then
     if FLT.CraftList then FLT.CraftList.Toggle() end
+  elseif cmd == "tracker" then
+    if FLT.RunTracker then FLT.RunTracker.Toggle() end
+  elseif cmd == "tracker test" then
+    if FLT.RunTracker then FLT.RunTracker.Test() end
   elseif cmd == "where" then
     -- Prints the current map and coordinates, to correct map pins in the data.
     local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
@@ -400,6 +406,14 @@ SlashCmdList.ONEFORALL = function(cmd)
     msg(L["Caught errors cleared."])
   elseif cmd == "bug" then
     if FLT.UI and FLT.UI.ShowBugReport then FLT.UI.ShowBugReport() end
+  elseif cmd == "play" then
+    if FLT.GuildGames then FLT.GuildGames.Toggle() end
+  elseif cmd == "play invite" then
+    if FLT.GuildGames then FLT.GuildGames.TestInvite() end
+  elseif cmd == "play debug" then
+    if FLT.GuildGames and FLT.GuildGames.ToggleDebug then FLT.GuildGames.ToggleDebug() end
+  elseif cmd == "play bots" then
+    if FLT.GuildGames then FLT.GuildGames.ToggleBots(); FLT.GuildGames.Open() end
   elseif cmd == "rolltest" then
     if FLT.GearMarks then FLT.GearMarks.RollTest() end
   elseif cmd == "questtest" then
@@ -412,9 +426,13 @@ SlashCmdList.ONEFORALL = function(cmd)
     if FLT.ScanPetAbilities then FLT.ScanPetAbilities() end
     local t = type(OneForAllCharDB) == "table" and OneForAllCharDB.petAbilities or {}
     local parts = {}
-    for name, rank in pairs(t) do parts[#parts + 1] = name .. " " .. rank end
+    for name, v in pairs(t) do -- each rank on its own since 6.2.11 (an old number = the highest rank)
+      local rs = {}
+      if type(v) == "table" then for r in pairs(v) do rs[#rs + 1] = r end; table.sort(rs) else rs[1] = v end
+      parts[#parts + 1] = name .. " " .. table.concat(rs, "/")
+    end
     table.sort(parts)
-    msg(#parts > 0 and string.format(L["Known pet abilities: %s"], table.concat(parts, ", ")) or L["No pet abilities found yet - summon your pet and try again."])
+    msg(#parts > 0 and string.format(L["Known pet abilities: %s"], table.concat(parts, ", ")) or L["Open Beast Training once so OneForAll knows your ranks"])
   elseif cmd == "news" then
     if FLT.ShowNews then FLT.ShowNews() end
   elseif cmd == "setup" then

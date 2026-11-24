@@ -3,7 +3,7 @@
 ## Notes: All-in-one WoW Forever companion: dungeons, quests, loot, item sets and reputation rewards, Library Books, professions, talent planning, hunter pets and quality of life helpers.
 ## Author: Smoergi
 ## X-License: GPL-3.0-or-later
-## Version: 6.2.8
+## Version: 6.2.16
 ## IconTexture: Interface\AddOns\OneForAll\Assets\minimap_icon
 ## OptionalDeps: Baganator
 ## SavedVariables: OneForAllDB, ForeverCompanionDB, ForeverLibraryTrackerDB
@@ -73,11 +73,15 @@ Data\Dungeons\BarrowDeeps.lua
 Data\Dungeons\HyjalSummit.lua
 Data\Dungeons\OnyxiasLair.lua
 Data\DungeonQuestChains.lua
+Data\QuestMissable.lua
+Data\DungeonEncounters.lua
+Data\DungeonWings.lua
 Data\DungeonKeys.lua
 Data\RaidAttunements.lua
 Data\DungeonDropChance.lua
 Data\BossInfo.lua
 Data\HunterPets.lua
+Data\HunterPetSpells.lua
 Data\HunterPetTames.lua
 Data\TrainerSpells.lua
 Data\WeaponTrainers.lua
@@ -88,6 +92,8 @@ Data\ProfessionFees.lua
 Data\ProfessionTools.lua
 Data\Armory.lua
 Data\DungeonMaps.lua
+Data\DungeonMapExtras.lua
+Data\DungeonLoadscreens.lua
 Data\MapLandmarks.lua
 Data\SkyborneSpots.lua
 Data\ZoneTransitions.lua
@@ -99,6 +105,9 @@ Data\QuestPins.lua
 Data\QuestDrops.lua
 Data\GearWeights.lua
 Data\ItemSets.lua
+Data\BoeItems.lua
+Data\Smelting.lua
+Data\BisLists.lua
 Data\Disenchant.lua
 Data\Enchants.lua
 DungeonData.lua
@@ -126,6 +135,7 @@ UI\ProfessionRecipes.lua
 Data\VendorReagents.lua
 UI\CraftList.lua
 SkillUp.lua
+AHScan.lua
 UI\SkillUpUI.lua
 UI\ProfitUI.lua
 UI\NodeGlow.lua
@@ -136,6 +146,8 @@ UI\GearValue.lua
 UI\GearMarks.lua
 UI\Armory.lua
 UI\QuestShare.lua
+UI\RunTracker.lua
+UI\RunHistory.lua
 TalentData.lua
 TalentSpellIDs.lua
 TalentLayoutFallback.lua
@@ -153,3 +165,4 @@ UI\ChatHide.lua
 UI\KeyBindings.lua
 UI\VersionCheck.lua
 UI\InfoBar.lua
+UI\GuildGames.lua

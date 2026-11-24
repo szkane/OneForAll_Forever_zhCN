@@ -13,7 +13,7 @@ FLT.DUNGEON_REGISTRY["Onyxia's Lair"] = {
             id = 7495,
             liveXPFallback = 9950,
             name = "Victory for the Alliance",
-            requires = 50,
+            requires = 60,
             faction = "Alliance",
             pickup = "Head of Onyxia, dropped by Onyxia",
             objective = "Take the Head of Onyxia to Highlord Bolvar Fordragon in Stormwind.",
@@ -51,6 +51,7 @@ FLT.DUNGEON_REGISTRY["Onyxia's Lair"] = {
         {
             name = "Onyxia",
             npcID = 10184,
+            displayID = 8570, -- CMaNGOS classic-db creature_template (user 23.11.2026)
             aliases = {"Onyxia"},
             loot = {
                 {17064, "Shard of the Scale", "Trinket", 4},

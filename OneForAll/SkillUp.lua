@@ -33,11 +33,27 @@ function SU.VendorPrice(id)
   if seen and seen[id] then return seen[id] end
   return FLT.VENDOR_PRICES and FLT.VENDOR_PRICES[id] or nil
 end
-local function vendorSells(id) return (FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id]) or (FLT.VENDOR_PRICES and FLT.VENDOR_PRICES[id]) end
--- price to buy one: vendor (if a vendor sells it), else auction house, else a rough guess (4x the vendor sell price)
+-- 6.2.13-beta3 (Discord Graham / gieq 20.11.: Peacebloom at 42c, Kingsblood at Maria Lumere - those vendors have 2-3 in stock;
+-- user 20.11.: "die haendler mit begrenzter stueckzahl ... nicht erscheinen lassen"): a reagent every vendor has only in a
+-- limited stock (Data/ProfessionFees.lua VENDOR_LIMITED, or seen so at a merchant) is never planned from a vendor;
+-- merchantLimited[id] = true (only seen limited) / "u" (a merchant without a limit was seen - wins)
+function SU.VendorLimited(id)
+  local seen = seenDB("merchantLimited")
+  local s = seen and seen[id]
+  if s ~= nil then return s == true end
+  return FLT.VENDOR_LIMITED and FLT.VENDOR_LIMITED[id] or false
+end
+local function vendorSells(id)
+  return ((FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id]) or (FLT.VENDOR_PRICES and FLT.VENDOR_PRICES[id])) and not SU.VendorLimited(id)
+end
+-- price to buy one: the cheaper of vendor and auction house, else a rough guess (4x the vendor sell price).
+-- 6.2.13-beta2 (Discord _emgi 19.11.: the guide sent him to a vendor for 63 Lesser Magic Essence at 8s - the vendor has one
+-- in stock, the auction house sells it for 1s 91c): the vendor only wins when it is not dearer than the auction house
+-- (vendors with a limited stock are not known from the data)
 function SU.BuyPrice(id)
-  if vendorSells(id) then local v = SU.VendorPrice(id); if v then return v, "vendor" end end
+  local v = vendorSells(id) and SU.VendorPrice(id) or nil
   local p = SU.AHPrice(id)
+  if v and (not p or v <= p) then return v, "vendor" end
   if p then return p, "ah" end
   local sell = GetItemInfo and select(11, GetItemInfo(id))
   if type(sell) == "number" and sell > 0 then return sell * 4, "guess" end
@@ -61,6 +77,14 @@ function SU.Have(id)
   local CL = FLT.CraftList
   if CL and CL.Stock then return (CL.Stock(id, SU.NoAlts())) or 0 end
   return GetItemCount and GetItemCount(id, true) or 0
+end
+-- the switch "Don't use own materials" (6.2.12-beta19, user 18.11.: "damit nichts aus der bank oder den eigenen taschen
+-- verwendet wird", off by default): materials you have count as not there - the plan and the Profit shopping list buy or
+-- farm everything. Tools (rods, hammers) are not used up and still count (SU.Have).
+function SU.NoOwn() local d = type(OneForAllDB) == "table" and OneForAllDB.skillUp; return d and d.noOwn == true or false end
+function SU.HaveMat(id)
+  if SU.NoOwn() and not (FLT.TOOL_ITEMS and FLT.TOOL_ITEMS[id]) then return 0 end
+  return SU.Have(id)
 end
 
 -- Recipes ----------------------------------------------------------------------------------------------------------
@@ -107,8 +131,10 @@ function SU.Acquire(prof, r, p, opts, fac)
     local fee, spec = SU.Fee(prof, r.s)
     if spec then return nil end -- specialization recipe (Goblin, Gnomish ...): planned only when already known
     -- no fee known: a Classic recipe no trainer teaches (quest / raid patterns), or one of Forever's own new recipes
-    -- (spell IDs from 1000000; their trainers are not in the data - planned with an unknown fee until seen at a trainer)
-    if not fee and r.s < 1000000 then return nil end
+    -- (spell IDs from 1000000). 6.2.9 (Discord Aginda 14.11.: the guide sent people to their alchemy trainer for the
+    -- Discolored Healing Potions, which only the Odd Child / Apothecary Renferrel teach): a Forever recipe is planned
+    -- only when we know who teaches it (Data/ProfessionFees.lua teach) or a trainer offered it to you (its fee is seen)
+    if not fee and (r.s < 1000000 or not SU.RecipeTrainers(prof, r.s)) then return nil end
     return fee or 0, "trainer", fee == nil
   end
   if r.fav then return nil end -- Merchant's Favor: paid with Favor, not planned
@@ -180,10 +206,17 @@ function SU.Profit(prof, onlyKnown)
   local craft, unit, byItem = makeCoster(prof, list, avail, {})
   SU.profitCtx = { unit = unit, byItem = byItem }
   local out = {}
+  -- why a list stays empty (6.2.12-beta17, user 18.11.: "im profit bei tailoring nichts drin? was mache ich gerade falsch?"):
+  -- how many products have an AH price, and how many of those also a price for every material
+  local stats = { checked = 0, priced = 0, costed = 0 }
+  SU.profitStats = stats
   for r in pairs(avail) do
+    stats.checked = stats.checked + 1
     local price = r.i and SU.AHPrice(r.i)
     if price then
+      stats.priced = stats.priced + 1
       local cost = craft(r)
+      if cost and cost > 0 then stats.costed = stats.costed + 1 end
       local sale0 = price * (r.c or 1) * (1 - SU.AH_CUT)
       if cost and cost > 0 and sale0 > cost then
         local sale = price * (r.c or 1) * (1 - SU.AH_CUT)
@@ -209,7 +242,7 @@ function SU.ProfitBuyList(picks)
   local function have(id)
     if not bags[id] then -- bags, bank and the other characters (6.2.7-beta2/4, user 13.11.: "twinks natuerlich auch")
       local CL = FLT.CraftList
-      bags[id] = CL and CL.Stock and (CL.Stock(id, SU.NoAlts())) or (CL and CL.InBags and CL.InBags(id)) or 0
+      bags[id] = SU.NoOwn() and 0 or CL and CL.Stock and (CL.Stock(id, SU.NoAlts())) or (CL and CL.InBags and CL.InBags(id)) or 0
     end
     return bags[id]
   end
@@ -374,7 +407,7 @@ function SU.Plan(prof, opts)
       local changed = false
       local newCover = {}
       for id, need in pairs(demand) do
-        local have = SU.Have(id)
+        local have = SU.HaveMat(id)
         local c = need > 0 and math.min(1, have / need) or 0
         newCover[id] = c
         if math.abs(c - (cover[id] or 0)) > 0.05 then changed = true end
@@ -420,6 +453,19 @@ local function toolFor(r, got)
   return owned or exact
 end
 
+-- buy an intermediate ready-made or craft it (6.2.12-beta18): OneForAllCharDB.skillUpPrep[prof][itemID] = "buy" / "craft";
+-- nil = the cheaper way
+function SU.PrepChoice(prof, id)
+  local d = type(OneForAllCharDB) == "table" and OneForAllCharDB.skillUpPrep
+  return type(d) == "table" and type(d[prof]) == "table" and d[prof][id] or nil
+end
+function SU.SetPrepChoice(prof, id, v)
+  if type(OneForAllCharDB) ~= "table" then return end
+  local d = type(OneForAllCharDB.skillUpPrep) == "table" and OneForAllCharDB.skillUpPrep or {}; OneForAllCharDB.skillUpPrep = d
+  d[prof] = type(d[prof]) == "table" and d[prof] or {}
+  d[prof][id] = (v == "buy" or v == "craft") and v or nil
+end
+
 function SU.Build(prof, segs, ctx)
   local _, unit, byItem = makeCoster(prof, ctx.list, ctx.avail, {})
   -- beta22 (user 12.11.: "die runed golden rod bringt auf jeden fall einen skillpunkt"): a runed rod the plan must make
@@ -450,9 +496,9 @@ function SU.Build(prof, segs, ctx)
   end
   local buffer = SU.Z90 * math.sqrt(totalV)
   local pool, mats, shop = {}, {}, {}
-  local function avail(id) if pool[id] == nil then pool[id] = SU.Have(id) end return pool[id] end
+  local function avail(id) if pool[id] == nil then pool[id] = SU.HaveMat(id) end return pool[id] end
   local plan = { prof = prof, from = ctx.from, to = ctx.to, steps = {}, shop = shop, mats = mats, cost = 0, recipeCost = 0,
-    trainCost = 0, resale = 0, expected = 0, safe = 0, guessed = false, feeUnknown = false, learned = {} }
+    trainCost = 0, resale = 0, expected = 0, safe = 0, guessed = false, feeUnknown = false, learned = {}, choices = {} }
   local learned = plan.learned -- recipes learned on the way (once)
   local tools = {} -- tool items the plan already has (owned or made / bought once)
   local ensureTool
@@ -475,7 +521,17 @@ function SU.Build(prof, segs, ctx)
       for _, g in ipairs(mk.r or {}) do local u = unit(g[1]); if not u then craftC = nil; break end craftC = craftC + u * g[2] end
       if craftC then craftC = craftC / (mk.c or 1) end
     end
-    if mustMake or (craftC and (not buy or craftC < buy)) then
+    local doCraft = mustMake or (craftC and (not buy or craftC < buy))
+    -- 6.2.12-beta18 (user 18.11.: "eine auswahl ... die fertigen bolt of mageweave zu kaufen. mit der differenz wie viel es
+    -- mehr kosten wuerde"): an intermediate that can be crafted and bought (auction house / vendor) is a choice - the cheaper
+    -- way unless the player picked the other one (SU.PrepChoice); plan.choices lists them with both unit prices
+    if craftC and buy and not mustMake and (src == "ah" or src == "vendor") then
+      local pick = SU.PrepChoice(prof, id)
+      if pick == "buy" then doCraft = false elseif pick == "craft" then doCraft = true end
+      local ch = plan.choices[id] or { id = id, n = 0, craftU = craftC, buyU = buy, src = src }; plan.choices[id] = ch
+      ch.n = ch.n + rest; ch.buying = not doCraft
+    end
+    if doCraft then
       -- beta31 (user 12.11.: "dann gilt das als ganzer Schritt"): the owned part is not a bag material any more, the prep
       -- counts all n it needs (total) against the bags (SU.PrepStatus)
       local crafts = math.ceil(rest / (mk.c or 1))
@@ -666,6 +722,11 @@ function SU.RecipeTrainers(prof, spell)
       for _, id in ipairs(ids) do if id == t[1] then out[#out + 1] = t; break end end
     end
   end
+  -- NPCs who are no profession trainers but teach some Forever recipes (Odd Child ..., 6.2.9)
+  for _, id in ipairs(ids) do
+    local t = FLT.PROFESSION_RANK_NPCS and FLT.PROFESSION_RANK_NPCS[id]
+    if t and (not fac or t[4] == "AH" or t[4] == fac) then out[#out + 1] = t end
+  end
   return #out > 0 and out or nil
 end
 -- the nearest trainer that teaches a rank (Data/ProfessionFees.lua trainers; NPCs without data by their title)
@@ -754,7 +815,12 @@ function SU.ReadMerchant()
     local id = GetMerchantItemID and GetMerchantItemID(i)
     if not id and GetMerchantItemLink then local l = GetMerchantItemLink(i); id = l and tonumber(l:match("item:(%d+)")) end
     if id and w[id] then
-      local _, _, price, qty, _, _, _, extended = GetMerchantItemInfo(i)
+      local _, _, price, qty, avail, _, _, extended = GetMerchantItemInfo(i)
+      if type(avail) == "number" then -- -1 = no limit, else the stock left
+        OneForAllDB.merchantLimited = OneForAllDB.merchantLimited or {}
+        local ml = OneForAllDB.merchantLimited
+        if avail < 0 then ml[id] = "u" elseif ml[id] ~= "u" then ml[id] = true end
+      end
       if type(price) == "number" and price > 0 and not extended then
         OneForAllDB.merchantPrices = OneForAllDB.merchantPrices or {}
         OneForAllDB.merchantPrices[id] = math.floor(price / math.max(1, tonumber(qty) or 1) + 0.5)

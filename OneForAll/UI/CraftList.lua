@@ -34,25 +34,52 @@ local bySpell, byItem, reagent -- spell -> {r, prof}; crafted item -> list of {r
 local function index()
   if bySpell then return end
   bySpell, byItem, reagent = {}, {}, {}
+  local function add(prof, r)
+    local e = { r = r, prof = prof }
+    bySpell[r.s] = e
+    local selfUse = false -- e.g. "The Mortar: Reloaded" needs a Goblin Mortar to make one: never a way to make it
+    for _, g in ipairs(r.r or {}) do if g[1] == r.i then selfUse = true end end
+    if r.i and not selfUse then
+      local l = byItem[r.i]; if not l then l = {}; byItem[r.i] = l end
+      -- smelting first (6.2.14, Discord nylevii 22.11.: Truesilver Bar "made by Alchemy" - the transmute came first when nobody
+      -- knows either; a known recipe still wins in makerOf)
+      if prof == "Mining" then table.insert(l, 1, e) else l[#l + 1] = e end
+      reagent[r.i] = true
+    end
+    for _, g in ipairs(r.r or {}) do reagent[g[1]] = true end
+  end
   for prof, recipes in pairs(FLT.PROFESSION_RECIPES or {}) do
-    for _, r in ipairs(recipes) do
-      local e = { r = r, prof = prof }
-      bySpell[r.s] = e
-      local selfUse = false -- e.g. "The Mortar: Reloaded" needs a Goblin Mortar to make one: never a way to make it
-      for _, g in ipairs(r.r or {}) do if g[1] == r.i then selfUse = true end end
-      if r.i and not selfUse then
-        local l = byItem[r.i]; if not l then l = {}; byItem[r.i] = l end
-        l[#l + 1] = e; reagent[r.i] = true
+    for _, r in ipairs(recipes) do add(prof, r) end
+  end
+  -- Smelting (6.2.14, Discord Gaelda 22.11.: Steel Bar was only "to get"): bars break down into ore (Data/Smelting.lua)
+  for _, r in ipairs(FLT.SMELTING or {}) do add("Mining", r) end
+end
+-- Mining skill of this character, read live: Mining has no recipe list of ours, so nothing of it is saved (6.2.14)
+local function miningSkill()
+  if GetProfessions and GetProfessionInfo then
+    local a, b = GetProfessions()
+    for _, idx in ipairs({ a or 0, b or 0 }) do
+      if idx ~= 0 then
+        local ok, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, idx)
+        if ok and (line == 186 or (FLT.ProfKey and FLT.ProfKey(name) == "Mining")) then return rank or 0 end
       end
-      for _, g in ipairs(r.r or {}) do reagent[g[1]] = true end
     end
   end
+  if GetNumSkillLines and GetSkillLineInfo then
+    for i = 1, GetNumSkillLines() or 0 do
+      local name, isHeader, _, rank = GetSkillLineInfo(i)
+      if not isHeader and FLT.ProfKey and FLT.ProfKey(name) == "Mining" then return rank or 0 end
+    end
+  end
+  return 0
 end
+CL._miningSkill = miningSkill -- tests
 function CL.Recipe(spell) index(); return bySpell[spell] end
 
 -- this character can craft a recipe: known; or, with the profession, a starter recipe ("Known when you learn ...") or
 -- any recipe within its skill while the profession window was never opened (nothing known yet, user 24.10.)
 function CL.ICanCraft(prof, r)
+  if prof == "Mining" then return miningSkill() >= (r.req or 1) end -- smelting: every bar up to the skill (no recipes to learn)
   local p = FLT.GetProfessionState and FLT.GetProfessionState(prof)
   if not (p and p.known) then return false end
   if p.known[r.s] then return true end
@@ -269,12 +296,23 @@ end
 
 -- List ------------------------------------------------------------------------------
 local refresh -- the window, below
-local function changed() dirty = true; if refresh then refresh() end end
+local askedOnce -- CL.AddAsk, below
+local function changed() dirty = true; if #list() == 0 then askedOnce = false end; if refresh then refresh() end end
 function CL.Add(prof, spell, n)
   n = math.max(1, math.floor(tonumber(n) or 1))
   for _, e in ipairs(list()) do if e.s == spell then e.n = e.n + n; changed(); return end end
   local l = list(); l[#l + 1] = { prof = prof, s = spell, n = n }
   changed()
+end
+-- adding while the list already has recipes: ask whether to clear it first (6.2.10, user 15.11.: "dass das addon fragt ob
+-- man zuvor die crafting list leeren moechte, falls bereits etwas drin ist"). once = the recipe bar's "+ List": asked
+-- only once until the list is empty again, so a list of several recipes can be built without a question each time
+askedOnce = false
+function CL.AddAsk(addFn, once)
+  if #list() == 0 or (once and askedOnce) or not UI.Confirm then askedOnce = once and true or askedOnce; addFn(); return end
+  UI.Confirm(L["The Crafting List already has recipes on it. Clear it first?"],
+    function() wipe(list()); changed(); askedOnce = true; addFn() end, L["Clear list"], nil,
+    L["Keep and add"], function() askedOnce = true; addFn() end)
 end
 function CL.Count(spell) for _, e in ipairs(list()) do if e.s == spell then return e.n end end return 0 end
 -- one craft of a planned recipe is done: one less on the list, gone at 0 (6.1.5, user 05.11.: had to click "-")
@@ -368,6 +406,24 @@ local function newRow()
     GameTooltip:Show()
   end)
   b.buyBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- map button: the nearest vendor who sells it (6.2.10, user 15.11.: "bei simple wood und fine thread, also alle vendor
+  -- mats, waere ein map button gut mit dem vendor am naehesten der das verkauft"); worked out on mouse-over / click
+  b.mapBtn = UI.GoldButton(b, "", 18, 18, UI.ASSET_ROOT .. "icon_map"); b.mapBtn:SetPoint("RIGHT", b.c3, "LEFT", -4, 0)
+  b.mapBtn:SetScript("OnClick", function(self)
+    local v = CL.NearestVendor(self.id)
+    if v and FLT.ShowOnMap then FLT:ShowOnMap({ mapID = v[3], x = v[4], y = v[5], name = v[1] }) end
+  end)
+  b.mapBtn:SetScript("OnEnter", function(self)
+    local v = CL.NearestVendor(self.id)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if v then
+      local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(v[3])
+      GameTooltip:SetText(L["Nearest vendor"], GOLD[1], GOLD[2], GOLD[3])
+      GameTooltip:AddLine((FLT.NM and FLT.NM(v[1]) or v[1]) .. (info and info.name and (", " .. info.name) or ""), 1, 1, 1)
+    else GameTooltip:SetText(L["Sold by vendors"]) end
+    GameTooltip:Show()
+  end)
+  b.mapBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
   b.count = FLT.NewFS(b, nil, "OVERLAY", "GameFontHighlight"); b.count:SetPoint("LEFT", b.minus, "RIGHT", 2, 0); b.count:SetPoint("RIGHT", b.plus, "LEFT", -2, 0)
   b:SetScript("OnEnter", rowTooltip); b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- Shift-click: item link into the chat or the auction house search, Ctrl-click: dressing room (user 26.10.)
@@ -382,7 +438,7 @@ local function acquire()
   local b = pool[used]
   if not b then b = newRow(); pool[used] = b end
   b:ClearAllPoints(); b:Show()
-  for _, k in ipairs({ "mode", "minus", "plus", "del", "count", "c2", "c3", "tag", "craftBtn", "ok", "buyBtn" }) do b[k]:Hide() end
+  for _, k in ipairs({ "mode", "minus", "plus", "del", "count", "c2", "c3", "tag", "craftBtn", "ok", "buyBtn", "mapBtn" }) do b[k]:Hide() end
   b.data = nil
   return b
 end
@@ -393,7 +449,7 @@ local function header(i, text, y, cols)
   local h = headers[i]
   if not h then
     h = CreateFrame("Frame", nil, child); h:SetHeight(20)
-    h.t = FLT.NewFS(h, nil, "OVERLAY", "GameFontNormal"); h.t:SetPoint("LEFT", 2, 0); h.t:SetTextColor(FLT.SkinC(unpack(GOLD)))
+    h.t = FLT.NewFS(h, nil, "OVERLAY", "GameFontNormal"); h.t:SetPoint("LEFT", 2, 0); h.t:SetTextColor(FLT.TextC(unpack(GOLD)))
     h.line = UI.makeTexture(h, "ARTWORK", 0.72, 0.50, 0.12, 0.45); h.line:SetPoint("BOTTOMLEFT"); h.line:SetPoint("BOTTOMRIGHT"); h.line:SetHeight(1)
     h.c = {}
     for k, x in ipairs({ -100, -62, -4 }) do
@@ -418,6 +474,7 @@ end
 
 refresh = function()
   if not (frame and frame:IsShown()) then return end
+  if frame.atr then frame.atr:SetShown(FLT.SkillUp and FLT.SkillUp.HasAuctionator and FLT.SkillUp.HasAuctionator() or false) end
   compute()
   for i = 1, used do pool[i]:Hide() end
   used = 0
@@ -458,7 +515,8 @@ refresh = function()
     b.icon:SetTexture(GetItemIcon and GetItemIcon(row.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
     local name, q = itemName(row.id, row.name)
     b.name:SetText(name); b.name:SetTextColor(qcolor(q)); b.name:SetPoint("RIGHT", b.c2, "LEFT", -50, 0)
-    if row.craft and CL.ICanCraft(row.maker.prof, row.maker.r) then
+    -- not for smelting: the "Craft" button opens a profession by its spell, Mining's window is not checked yet (6.2.14)
+    if row.craft and row.maker.prof ~= "Mining" and CL.ICanCraft(row.maker.prof, row.maker.r) then
       b.craftBtn:ClearAllPoints(); b.craftBtn:SetPoint("RIGHT", b.c2, "LEFT", -2, 0); b.craftBtn:SetLabel(L["Craft"]); b.craftBtn:SetWidth(46); b.craftBtn:Show()
       b.craftBtn.target = { prof = row.maker.prof, r = row.maker.r, n = math.ceil(row.craft / (row.maker.r.c or 1)) }
     end
@@ -501,10 +559,52 @@ refresh = function()
     local m = CL.MerchantSells and CL.MerchantSells(id)
     if m then
       b.buyBtn.id = id; b.buyBtn.cost = CL.MerchantCost(m, shop[id]); b.buyBtn:Enable(); b.buyBtn:Show()
-    elseif FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id] then b.tag:SetText(L["Vendor"]); b.tag:ClearAllPoints(); b.tag:SetPoint("RIGHT", b.c3, "LEFT", -6, 0); b.tag:Show() end
+    elseif FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id] then
+      local vs = FLT.VENDOR_REAGENTS[id]
+      local anchor = b.c3
+      if type(vs) == "table" and #vs > 0 then b.mapBtn.id = id; b.mapBtn:Show(); anchor = b.mapBtn end
+      b.tag:SetText(L["Vendor"]); b.tag:ClearAllPoints(); b.tag:SetPoint("RIGHT", anchor, "LEFT", -6, 0); b.tag:Show()
+      b.name:SetPoint("RIGHT", b.c3, "LEFT", -74, 0)
+    end
     b.c3:SetText("|cffff6060" .. shop[id] .. "|r"); b.c3:Show()
   end
   child:SetHeight(-y + 8)
+end
+
+-- the nearest vendor of my faction who sells an item: { name, side, uiMapID, x, y } (Data/VendorReagents.lua, 6.2.10)
+local vlist = {}
+function CL.NearestVendor(id)
+  local ids, npcs = FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id], FLT.REAGENT_VENDOR_NPCS
+  if type(ids) ~= "table" or not npcs then return nil end
+  local fac = UnitFactionGroup and UnitFactionGroup("player")
+  fac = fac == "Alliance" and "A" or fac == "Horde" and "H" or nil
+  wipe(vlist)
+  for _, nid in ipairs(ids) do
+    local v = npcs[nid]
+    if v and (not fac or v[2] == "AH" or v[2] == fac) then vlist[#vlist + 1] = v end
+  end
+  if #vlist == 0 then return nil end
+  return UI.NearestOf and UI.NearestOf(vlist, 3) or vlist[1]
+end
+
+-- the missing materials as a shopping list for Auctionator (6.2.10, user 15.11.: "ganz unten einen button der die
+-- fehlenden materialien an auctionator senden kann als einkaufsliste"); what a vendor sells is left out
+local function sendToAuctionator()
+  local SU = FLT.SkillUp
+  if not (SU and SU.SendToAuctionator) then return end
+  local items = {}
+  compute()
+  for id, n in pairs(shop) do
+    if n > 0 and not (FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id]) then items[#items + 1] = { id = id, n = n } end
+  end
+  table.sort(items, function(a, b) return a.id < b.id end)
+  local function msg(ok, missing)
+    if not FLT.Msg then return end
+    if #items == 0 then FLT.Msg(L["Nothing to buy at the auction house."]); return end
+    FLT.Msg(ok and L["Shopping list \"OneForAll Crafting List\" is in Auctionator (Shopping tab)."] or L["Auctionator did not take the list (open the auction house once, then try again)."])
+    if ok and missing > 0 then FLT.Msg(string.format(L["%d materials could not be added yet (item data still loading) - send the list again."], missing)) end
+  end
+  if #items > 0 then SU.SendToAuctionator({ ah = items }, "OneForAll Crafting List", msg) else msg(false, 0) end
 end
 
 local function create()
@@ -525,7 +625,7 @@ local function create()
   for _, t in ipairs(UI.OrnateFrame(frame, frame, 16, 3, "OVERLAY", 4)) do t:SetVertexColor(FLT.SkinC(1, 1, 1, 1)) end
   local close = UI.CloseButton(frame); close:SetPoint("TOPRIGHT", -12, -12) -- the only way to close it (user 24.10.)
   local title = FLT.NewFS(frame, nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOPLEFT", 18, -15)
-  title:SetText(L["Crafting List"]); title:SetTextColor(FLT.SkinC(unpack(GOLD)))
+  title:SetText(L["Crafting List"]); title:SetTextColor(FLT.TextC(unpack(GOLD)))
   sf = FLT.SkinBlizz(CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate"))
   sf:SetPoint("TOPLEFT", 8, -34); sf:SetPoint("BOTTOMRIGHT", -30, 36)
   child = CreateFrame("Frame", nil, sf); child:SetSize(W - 38, 10); sf:SetScrollChild(child)
@@ -537,6 +637,14 @@ local function create()
     if UI.Confirm then UI.Confirm(L["Remove everything from the Crafting List?"], function() wipe(list()); changed() end)
     else wipe(list()); changed() end
   end)
+  frame.atr = UI.GoldButton(frame, L["Send to Auctionator"], 150, 20, nil, 11); frame.atr:SetPoint("LEFT", frame.clear, "RIGHT", 8, 0)
+  frame.atr:SetScript("OnClick", sendToAuctionator)
+  frame.atr:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Send to Auctionator"], GOLD[1], GOLD[2], GOLD[3])
+    GameTooltip:AddLine(L["Puts the missing materials into Auctionator as the shopping list \"OneForAll Crafting List\". Materials a vendor sells are left out."], 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  frame.atr:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- one secure Craft button, laid over the small "Craft" of the row under the mouse (CL.CraftOverlay)
   CL._hoverCraft = CL.CraftOverlay(frame, "OneForAllCraftListCraft")
   -- like the OneForAll window (user 26.10.): the corner grip scales the whole list, the bottom grip sets its height.
@@ -805,9 +913,14 @@ function CL.RecipeBar(parent)
   local onList = FLT.NewFS(bar, nil, "OVERLAY", "GameFontDisableSmall"); onList:SetPoint("TOP", bar, "TOP", 0, -56)
   add:SetScript("OnClick", function()
     if not cur then return end
-    CL.Add(cur.prof, cur.r.s, n()); amount:ClearFocus()
-    onList:SetText(string.format(L["%d on the list"], CL.Count(cur.r.s))); CL.Show()
-    if bar.onChange then bar.onChange() end -- the recipe view makes room for the "on the list" line
+    local r, prof, cnt = cur.r, cur.prof, n()
+    amount:ClearFocus()
+    CL.AddAsk(function()
+      CL.Add(prof, r.s, cnt)
+      if cur and cur.r == r then onList:SetText(string.format(L["%d on the list"], CL.Count(r.s))) end
+      CL.Show()
+      if bar.onChange then bar.onChange() end -- the recipe view makes room for the "on the list" line
+    end, true)
   end)
   add:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L["Add to the Crafting List"], 1, 0.82, 0)
@@ -819,7 +932,7 @@ function CL.RecipeBar(parent)
   cb:SetSize(104, 24); cb:SetPoint("TOPRIGHT", 0, -28)
   UI.Plate(cb, 24)
   cb.label = FLT.NewFS(cb, nil, "OVERLAY", "GameFontNormal"); cb.label:SetPoint("CENTER")
-  cb.label:SetTextColor(FLT.SkinC(0.95, 0.82, 0.50)); cb.label:SetText(L["Craft"])
+  cb.label:SetTextColor(FLT.TextC(0.95, 0.82, 0.50)); cb.label:SetText(L["Craft"])
   secureCraft(cb, function() if cur then return cur.prof, cur.r, n() end end, function(t) cb.label:SetText(t) end)
   cb:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L["Craft"], 1, 0.82, 0)
@@ -981,3 +1094,4 @@ ev:SetScript("OnEvent", function(_, event, _, _, spell)
 end)
 CL._compute = function() compute(); return rows, shop end -- tests
 CL._reset = function() bySpell = nil; dirty = true end
+CL._makerOf = function(id) index(); return makerOf(id) end -- tests

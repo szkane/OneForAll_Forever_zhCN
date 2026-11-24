@@ -19,30 +19,61 @@ local function logEntryMatches(wantedID, wantedTitle, entryID, entryTitle)
   return wantedTitle ~= nil and entryTitle == wantedTitle
 end
 
-local function getQuestLogInfo(q)
-  if not q then return false, false end
-  local wantedID = tonumber(q.id)
-  local wantedTitle = q.name
+-- The quest log is read once per frame and kept (6.2.12-beta6, Discord 18.11.: "script ran too long" in getQuestLogInfo when
+-- the Dungeons page was built - every quest of every dungeon walked the whole log again). Read again on the next frame
+-- or after QUEST_LOG_UPDATE; without GetTime (tests) it is read every time like before.
+local logT, byId, byTitle, byTitleNoId = nil, {}, {}, {}
+local wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end end
+local function remember(id, title, done)
+  if id and id ~= 0 then if byId[id] == nil then byId[id] = done end
+  elseif title and byTitleNoId[title] == nil then byTitleNoId[title] = done end
+  if title and byTitle[title] == nil then byTitle[title] = done end
+end
+local function readLog()
+  local now = GetTime and GetTime()
+  if now and logT == now then return end
+  logT = now; wipe(byId); wipe(byTitle); wipe(byTitleNoId)
   if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
     local n = C_QuestLog.GetNumQuestLogEntries() or 0
     for i=1,n do
       local info = C_QuestLog.GetInfo(i)
-      if info and not info.isHeader and logEntryMatches(wantedID, wantedTitle, info.questID, info.title) then
+      if info and not info.isHeader then
         -- Forever's log entries carry no isComplete: ask C_QuestLog.IsComplete like the XP bar (QoL.lua) does (beta39)
         local done = info.isComplete or (C_QuestLog.IsComplete and info.questID and C_QuestLog.IsComplete(info.questID))
-        return true, done and true or false
+        remember(info.questID, info.title, done and true or false)
       end
     end
   elseif GetNumQuestLogEntries and GetQuestLogTitle then
     local n = GetNumQuestLogEntries() or 0
     for i=1,n do
       local qtitle, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
-      if not isHeader and logEntryMatches(wantedID, wantedTitle, questID, qtitle) then
-        return true, (isComplete and isComplete > 0) and true or false
-      end
+      if not isHeader then remember(questID, qtitle, (isComplete and isComplete > 0) and true or false) end
     end
   end
-  return false, false
+end
+if CreateFrame then
+  local ev = CreateFrame("Frame")
+  if ev.RegisterEvent then
+    for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do ev:RegisterEvent(e) end
+    ev:SetScript("OnEvent", function() logT = nil end)
+  end
+end
+
+-- Matches a quest to the log (same rules as before 6.2.12: the quest ID is authoritative, see logEntryMatches - an entry
+-- with an ID answers only for that ID, the title only where an ID is missing)
+local function getQuestLogInfo(q)
+  if not q then return false, false end
+  readLog()
+  local wantedID = tonumber(q.id)
+  local done
+  if wantedID then
+    done = byId[wantedID]
+    if done == nil and q.name then done = byTitleNoId[q.name] end
+  elseif q.name then
+    done = byTitle[q.name]
+  end
+  if done == nil then return false, false end
+  return true, done
 end
 
 -- race masks (6.2.6, Discord cralic 12.11.: "Compendium of the Fallen" showed as available for Undead): bit (raceID-1)
@@ -80,6 +111,7 @@ local QUEST_STATUS_LABELS = {
   ready = N"Ready to turn in",
   available = N"Available",
   unavailable = N"Unavailable",
+  missed = N"No longer available", -- 6.2.14: closed by a quest that is done (Data/QuestMissable.lua)
 }
 
 -- If the quest has a known chain and one of its earlier steps is in the quest
@@ -108,6 +140,16 @@ local function getChainProgress(q)
   return nil, total
 end
 
+-- 6.2.14 (Discord mini_mimz 22.11.: "Trouble in the Deeps" stayed open after "The Essence of Aku'Mai" - "6 out of 7" for
+-- ever; fallenactual 22.11.: Zul'Farrak): a quest a done quest closes (a lead-in to it, or QuestieDB exclusiveTo) can no
+-- longer be taken - "No longer available", not counted
+local function missed(q)
+  local m = q.id and FLT.QUEST_MISSABLE and FLT.QUEST_MISSABLE[q.id]
+  if not m or not FLT.IsQuestDone then return false end
+  for id in m:gmatch("%d+") do if FLT:IsQuestDone(tonumber(id)) then return true end end
+  return false
+end
+
 local function getDungeonQuestStatus(d, q)
   if not q then return "unavailable" end
 
@@ -123,6 +165,7 @@ local function getDungeonQuestStatus(d, q)
   if not dungeonQuestEligible(q) then return "unavailable" end
 
   if q.id and FLT.IsQuestDone and FLT:IsQuestDone(q.id) then return "completed" end
+  if missed(q) then return "missed" end
   -- Working on an earlier step of this quest's chain: "chain" (6.2.2, user 08.11.: teal text, the quest itself in the
   -- log = green text)
   if getChainProgress(q) then return "chain" end
@@ -203,7 +246,7 @@ end
 local function colorDungeonItemText(fontString,item,dr,dg,db)
   local q=dungeonItemQuality(item)
   local c=q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-  if c then fontString:SetTextColor(FLT.SkinC(c.r,c.g,c.b)) else fontString:SetTextColor(FLT.SkinC(dr or 0.92,dg or 0.90,db or 0.84)) end
+  if c then fontString:SetTextColor(FLT.TextC(c.r,c.g,c.b)) else fontString:SetTextColor(FLT.TextC(dr or 0.92,dg or 0.90,db or 0.84)) end
 end
 
 -- Items the client has not cached yet show "Retrieving item information".
@@ -471,7 +514,12 @@ local function openQuestInLog(id, name)
     end
   end
   if not index then if FLT.Msg then FLT.Msg(name and string.format(L["%s is not in your quest log."], name) or L["This quest is not in your quest log."]) end return false end
-  if QuestLog_SetSelection and QuestLogFrame and ShowUIPanel then
+  -- with a controller the quest log is not opened from our code (6.2.10, Discord kaanu 11.11.: ShowUIPanel tainted the
+  -- panel handling - closing it with the pad hit ADDON_ACTION_FORBIDDEN until /reload): only selected, the player opens it
+  if FLT.PadActive and FLT.PadActive() and SelectQuestLogEntry then
+    SelectQuestLogEntry(index)
+    if FLT.Msg then FLT.Msg(L["Open your quest log - the quest is selected there."]) end
+  elseif QuestLog_SetSelection and QuestLogFrame and ShowUIPanel then
     ShowUIPanel(QuestLogFrame); QuestLog_SetSelection(index)
     if QuestLog_Update then pcall(QuestLog_Update) end
   elseif QuestMapFrame_OpenToQuestDetails and id then

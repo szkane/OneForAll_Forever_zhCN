@@ -1,4 +1,4 @@
-local _, FLT = ...
+local ADDON_NAME, FLT = ...
 local L = FLT.L or setmetatable({}, { __index = function(_, k) return k end }) -- (tests without Locales)
 local unpack = unpack or table.unpack
 local UI = FLT.UI
@@ -18,7 +18,16 @@ local function ensurePanel(key)
   if not frame then return nil end
   for _, spec in ipairs(UI.panels) do
     if spec.key == key then
-      local panel = spec.create(frame)
+      -- 6.2.12-beta6 (Discord 18.11., "everything seems to overlap each other"): when the game stops a page half way (in
+      -- combat it ends a script that runs too long), the half built page must not stay on screen over the others - its
+      -- frames are hidden and it is built again next time
+      local before = {}
+      for _, c in ipairs({ frame:GetChildren() }) do before[c] = true end
+      local ok, panel = pcall(spec.create, frame)
+      if not ok then
+        for _, c in ipairs({ frame:GetChildren() }) do if not before[c] then c:Hide() end end
+        error(panel, 0)
+      end
       if panel then
         panels[key] = panel; panel:Hide()
         if spec.combatLock and UI.CombatLock then UI.CombatLock(panel) end -- settings pages: locked in combat
@@ -315,12 +324,22 @@ function UI.LayoutTabs()
   -- header test: the tabs fill the bar under the banner; each = glyph + name + the same padding on both sides,
   -- Settings (glyph only) fixed at the right edge (user 30.10.)
   local x, right = UI.PANEL_INSET, UI.PANEL_INSET
-  local contentW, n = 0, 0
-  for _, spec in ipairs(UI.OrderedPanels()) do
-    local b = tabButtons[spec.key]
-    if b and not FIXED_TABS[spec.key] and UI.IsTabVisible(spec.key) then n = n + 1; contentW = contentW + b:ContentWidth() end
+  local contentW, n, avail = 0, 0, 0
+  -- 6.2.14 (Discord ainder 22.11., French: "Familiers de chasseur" ran under the Settings button): when the names do not fit
+  -- with 8 px on each side, all tab names get a smaller text (13 -> 12 -> 11 -> 10)
+  for _, size in ipairs({ 13, 12, 11, 10 }) do
+    contentW, n = 0, 0
+    for _, spec in ipairs(UI.OrderedPanels()) do
+      local b = tabButtons[spec.key]
+      if b and not FIXED_TABS[spec.key] and UI.IsTabVisible(spec.key) then
+        local font, _, flags = b._label:GetFont()
+        if font then b._label:SetFont(font, size, flags); if b._place then b._place(0, 0) end end
+        n = n + 1; contentW = contentW + b:ContentWidth()
+      end
+    end
+    avail = BASE_W - x - right - HDR.iconTabW - HDR.tabGap * n - contentW
+    if avail >= 16 * n then break end
   end
-  local avail = BASE_W - x - right - HDR.iconTabW - HDR.tabGap * n - contentW
   local pad = math.max(8, math.floor(avail / math.max(1, 2 * n)))
   for _, spec in ipairs(UI.OrderedPanels()) do
     local b = tabButtons[spec.key]
@@ -396,6 +415,7 @@ local function makeTab(parent, text, w, h, key)
   end
   place(0, 0)
   b._label = label
+  b._place = place
   function b:ContentWidth() return (b.glyph and 23 or 0) + math.ceil(label:GetStringWidth() or 60) end
   function b:SetActive(on)
     on = on and true or false
@@ -431,7 +451,7 @@ local function decorateWindow()
   -- 4 px in, so its square corners stay under the rounded window line
   local pad = 4
   bar:SetPoint("TOPLEFT", pad, -pad); bar:SetPoint("TOPRIGHT", -pad, -pad); bar:SetHeight(28 - pad)
-  bar:SetColorTexture(FLT.SkinC(0.055, 0.047, 0.038, 1)); UI.MarkBG(bar, "base")
+  UI.SetBGColor(bar, 0.055, 0.047, 0.038, 1); UI.MarkBG(bar, "base") -- (6.2.14: the background colour may tint it)
   local barShine = frame:CreateTexture(nil, "BORDER", nil, 2)
   barShine:SetPoint("TOPLEFT", bar, "TOPLEFT"); barShine:SetPoint("TOPRIGHT", bar, "TOPRIGHT"); barShine:SetHeight(11)
   barShine:SetColorTexture(FLT.SkinC(1, 0.85, 0.45, 0.04)); UI.MarkBG(barShine, "base")
@@ -550,7 +570,7 @@ local function decorateWindow()
   dcBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function createUI()
+local function buildUI()
   frame = CreateFrame("Frame", "OneForAllFrame", UIParent, "BasicFrameTemplateWithInset")
   UI.mainWindow = frame -- backgrounds inside it follow the window opacity (UI.MarkBG)
   frame:SetSize(BASE_W, BASE_H)
@@ -581,7 +601,7 @@ local function createUI()
   createHeightGrip()
   applyHeight(db.height or BASE_H)
   frame.TitleText:SetText(UI.DISPLAY_NAME .. "  |cffb8b0a0- " .. L["made by Smoergi"] .. "|r")
-  frame.TitleText:SetTextColor(FLT.SkinC(1, 0.82, 0))
+  frame.TitleText:SetTextColor(FLT.TextC(1, 0.82, 0))
   -- header test: the logo with name and "FOREVER COMPANION" on the banner's dark left side; the credit small at the
   -- bottom left (instead of the title line)
   frame.TitleText:Hide()
@@ -593,10 +613,10 @@ local function createUI()
     UI.brandLogo = logo
     local name = FLT.NewFS(frame, nil, "OVERLAY", "GameFontNormalHuge"); name:SetPoint("TOPLEFT", 76, -18)
     do local font, _, flags = name:GetFont(); if font then name:SetFont(font, 22, flags) end end
-    name:SetText(UI.DISPLAY_NAME); name:SetTextColor(FLT.SkinC(1, 0.93, 0.80))
+    name:SetText(UI.DISPLAY_NAME); name:SetTextColor(FLT.TextC(1, 0.93, 0.80))
     local sub = FLT.NewFS(frame, nil, "OVERLAY", "GameFontNormalSmall"); sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 1, -4)
     do local font, _, flags = sub:GetFont(); if font then sub:SetFont(font, 10, flags) end end
-    sub:SetText("FOREVER COMPANION"); sub:SetTextColor(FLT.SkinC(0.90, 0.68, 0.30))
+    sub:SetText("FOREVER COMPANION"); sub:SetTextColor(FLT.TextC(0.90, 0.68, 0.30))
     local credit = FLT.NewFS(frame, nil, "OVERLAY", "GameFontDisableSmall"); credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 22, 4)
     credit:SetText(L["made by Smoergi"])
     -- the addon version at the bottom right, left of the resize grip (user 05.11.)
@@ -655,6 +675,15 @@ local function createUI()
   frame:SetScript("OnShow", function() FLT:Refresh() end)
   frame:Hide()
 end
+-- 6.2.12-beta6: stopped half way (see ensurePanel) -> hide that window and build it again next time
+local function createUI()
+  local ok, err = pcall(buildUI)
+  if not ok then
+    if frame then frame:Hide() end
+    frame = nil; panels, tabButtons, activeTab = {}, {}, nil
+    error(err, 0)
+  end
+end
 
 function FLT:UIRefresh()
   -- Bag/bank events fire often; there is nothing to update while the window
@@ -679,6 +708,28 @@ function UI.GetWindowAlpha()
 end
 function UI.ApplyWindowAlpha()
   if UI.SetBackgroundAlpha then UI.SetBackgroundAlpha(UI.GetWindowAlpha()) end
+  UI.ApplyWindowColors()
+end
+-- own background and text colour (6.2.14, Settings > Window; nil = the default look): windowDB().bgColor / textColor = { r, g, b }
+local function rgb(c) if type(c) == "table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then return c[1], c[2], c[3] end end
+function UI.GetWindowColor(key) return rgb(windowDB()[key]) end
+function UI.SetWindowColor(key, r, g, b)
+  windowDB()[key] = r and { r, g, b } or nil
+  UI.ApplyWindowColors()
+end
+function UI.ApplyWindowColors()
+  if UI.SetBackgroundTint then UI.SetBackgroundTint(rgb(windowDB().bgColor)) end
+  if UI.SetTextColor then UI.SetTextColor(rgb(windowDB().textColor)) end
+end
+-- before any of our windows is built (texts take the colour when they are made)
+do
+  local ev = CreateFrame("Frame")
+  ev:RegisterEvent("ADDON_LOADED")
+  ev:SetScript("OnEvent", function(self, _, name)
+    if name ~= ADDON_NAME then return end
+    self:UnregisterAllEvents()
+    UI.ApplyWindowColors()
+  end)
 end
 function UI.SetWindowAlpha(a)
   a = math.max(MIN_ALPHA, math.min(1, tonumber(a) or 1))
@@ -713,13 +764,39 @@ function FLT:OpenPanel(key)
 end
 
 function UI.IsWindowShown() return frame ~= nil and frame:IsShown() end
+-- 6.2.12-beta6 (Discord 18.11.: "script ran too long" when M opened the dungeon map in a dungeon, then the pages lay over
+-- each other): the first open of the window and a page is a lot of work for one key press, and in combat the game stops
+-- a script that runs too long. The window, the page and what follows are built one frame after the other, each with its
+-- own time. done() runs at once when both are built already.
+function UI.PrepareWindow(key, done)
+  if frame and (not key or panels[key]) then return done() end
+  if not (C_Timer and C_Timer.After) then
+    if not frame then createUI() end
+    if key then ensurePanel(key) end
+    return done()
+  end
+  C_Timer.After(0, function()
+    if not FLT.SafeCall("Window", function() if not frame then createUI() end end) then return end
+    C_Timer.After(0, function()
+      if key and not FLT.SafeCall("Window", ensurePanel, key) then return end
+      C_Timer.After(0, done)
+    end)
+  end)
+end
 function UI.ActiveTab() return activeTab end
 
-function FLT:ToggleUI()
-  if not frame then createUI() end
-  if frame:IsShown() then frame:Hide(); return end
+function FLT:ToggleUI(prepared)
+  if frame and frame:IsShown() then frame:Hide(); return end
   -- Inside a dungeon: open straight on that dungeon's bosses & loot.
-  local d = FLT.FindCurrentDungeon and FLT.FindCurrentDungeon()
+  local d = FLT.DungeonToOpen and FLT.DungeonToOpen()
+  if not prepared and UI.PrepareWindow then -- built step by step the first time (see UI.PrepareWindow)
+    local key = d and UI.IsTabVisible("dungeons") and "dungeons" or nil
+    if not frame or (key and not panels[key]) then
+      UI.PrepareWindow(key, function() FLT.SafeCall("Window", FLT.ToggleUI, FLT, true) end)
+      return
+    end
+  end
+  if not frame then createUI() end
   if d and UI.IsTabVisible("dungeons") and ensurePanel("dungeons") and UI.OpenDungeon then
     setPanelTab("dungeons")
     UI.OpenDungeon(d)

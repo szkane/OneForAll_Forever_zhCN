@@ -138,6 +138,23 @@ local function tlist(list, sep) -- a list of data words, translated
   for i, w in ipairs(list or {}) do out[i] = L[w] end
   return table.concat(out, sep or ", ")
 end
+-- the beasts Petopia knows for a rank that Data/HunterPets.lua (from 03.10.) lacks (Data/HunterPetTames.lua PET_TEACHERS_EXTRA,
+-- 6.2.14, user 21.11.: "wo ich ein pet finde mit z.B. demoralizing screech rank 1"): added to the ranks once at load, so the
+-- ability list, the family pages, the search and the pet alerts all know them; a rank with a beast now is no longer "noSource"
+do
+  local extra = FLT.PET_TEACHERS_EXTRA
+  for _, a in ipairs(extra and FLT.PET_ABILITIES or {}) do
+    local byRank = extra[a.name]
+    for _, r in ipairs(byRank and a.ranks or {}) do
+      local more = byRank[r.rank]
+      if more and #more > 0 then
+        r.learnFrom = r.learnFrom or {}
+        for _, b in ipairs(more) do r.learnFrom[#r.learnFrom + 1] = b end
+        r.noSource = nil
+      end
+    end
+  end
+end
 -- a beast on the world map: the pin and, when known, the outline of its spawns (6.1.9, user 07.11.: "mehrere
 -- Koordinaten ... zu einer Linie verbinden, um ein Gebiet abzudecken"; Data/HunterPetTames.lua PET_TAME_AREAS)
 local function showBeast(b)
@@ -176,7 +193,8 @@ local LIST_W, ROW_W = 302, 298 -- ht7: the list is narrower (the modes are a sid
 -- Hunters keep every pet ability rank they have learned; it is listed in the
 -- Beast Training window. We read that window when it opens, plus the active
 -- pet's spellbook, and store the highest known rank per ability per character
--- (OneForAllCharDB.petAbilities). A known rank implies all lower ranks.
+-- (OneForAllCharDB.petAbilities[ability] = { [rank] = true, ... }: every rank on its own - learning rank 4 does not teach
+-- ranks 1-3; 6.2.11, user 17.11. Up to 6.2.10 a number = the highest rank, read as "only that rank".)
 local petUI -- set by the panel; refreshed after a scan
 
 local function knownTable()
@@ -185,6 +203,10 @@ local function knownTable()
   return OneForAllCharDB.petAbilities
 end
 
+local function rankSet(v) -- a stored entry as { [rank] = true } (an old number = only that rank)
+  if type(v) == "table" then return v end
+  if type(v) == "number" and v > 0 then return { [v] = true } end
+end
 local function rankNumber(sub)
   return tonumber(type(sub) == "string" and sub:match("(%d+)") or nil) or 1
 end
@@ -221,25 +243,27 @@ local function abilityEN(name)
     end
     for k, r in pairs(move or {}) do
       local e = byClient[k]
-      if (t[e] or 0) < r then t[e] = r end
+      if t[e] == nil then t[e] = r end
       t[k] = nil
     end
   end
   return byClient[name] or en
 end
 
-local function noteKnown(name, rank)
-  local t = knownTable()
-  if not t or not name or name == "" then return false end
-  rank = rank or 1
-  name = abilityEN(name)
-  if (t[name] or 0) < rank then t[name] = rank; return true end
-  return false
-end
-
+-- the highest known rank (0 = none)
 function FLT:GetKnownPetRank(name)
-  local t = knownTable()
-  return t and t[name] or 0
+  local set, best = rankSet(knownTable() and knownTable()[name]), 0
+  for r in pairs(set or {}) do if r > best then best = r end end
+  return best
+end
+function FLT:HasPetRank(name, rank)
+  local set = rankSet(knownTable() and knownTable()[name])
+  return set and set[rank or 1] and true or false
+end
+function FLT:CountPetRanks(name)
+  local n = 0
+  for _ in pairs(rankSet(knownTable() and knownTable()[name]) or {}) do n = n + 1 end
+  return n
 end
 
 local function scanBeastTraining()
@@ -249,11 +273,23 @@ local function scanBeastTraining()
   local own
   pcall(function() own = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(5149)) or (GetSpellInfo and GetSpellInfo(5149)) end)
   if line and line ~= "Beast Training" and line ~= (BEAST_TRAINING or "") and line ~= own then return end
-  local changed = false
+  -- each rank on its own. 6.2.12-beta23 (Discord Oleum 18.11.: "learned all the skills up to Rank 4, but the addon still shows
+  -- that I only have Bite Rank 3"): the window only lists what fits the CURRENT pet (family, level, what it knows), so its
+  -- ranks are ADDED to the stored ones - 6.2.11 replaced them and lost the rest. Only an old number (up to 6.2.10, from the
+  -- pet's spellbook - maybe never learned) is still replaced.
+  local changed, t, seen = false, knownTable(), {}
   for i = 1, GetNumCrafts() or 0 do
     local name, sub, kind = GetCraftInfo(i)
-    if name and kind ~= "header" then
-      if noteKnown(name, rankNumber(sub)) then changed = true end
+    if name and kind ~= "header" and name ~= "" then
+      local en = abilityEN(name)
+      seen[en] = seen[en] or {}; seen[en][rankNumber(sub)] = true
+    end
+  end
+  for en, set in pairs(seen) do
+    if t then
+      local old = type(t[en]) == "table" and t[en] or nil
+      if not old then t[en] = set; changed = true
+      else for r in pairs(set) do if not old[r] then old[r] = true; changed = true end end end
     end
   end
   if knownTable() then OneForAllCharDB.petAbilitiesScanned = true end
@@ -261,7 +297,7 @@ local function scanBeastTraining()
   return changed
 end
 
--- Pet spellbook: the Forever client uses the modern C_SpellBook API (new
+-- Pet spellbook (for the teacher alert: abilities the active pet has): the Forever client uses the modern C_SpellBook API (new
 -- spellbook with search box); older clients have the global functions.
 local function petSpellCount()
   if C_SpellBook and C_SpellBook.HasPetSpells then
@@ -294,20 +330,108 @@ local function petSpellName(i)
   end
 end
 
-local function scanPetSpellbook()
-  local n = petSpellCount()
-  if not n or n == 0 then return end
-  local found = false
-  for i = 1, n do
-    local name, sub = petSpellName(i)
-    if name and type(sub) == "string" and sub:match("%d") then
-      noteKnown(name, rankNumber(sub)); found = true
+-- a rank learned right now (6.2.12-beta23, Discord Xynum / Kiske 19.11.: tamed, used, but not shown): the game's message "You have
+-- learned a new ability: Swipe (Rank 3)." (and the pet's "has learned" when it is taught) - no window needed. Patterns from the
+-- client's own texts, so every language works; only names of pet abilities count.
+-- beta26 (tester Deaders 19.11.: "[Demoralizing Screech]" not registered at all - the message has no rank and the client gives
+-- no rank subtext): the Beast Training spell IDs of every rank (Data/HunterPetSpells.lua, from the client) tell ability and rank
+local function addKnownRank(en, r)
+  local t = knownTable()
+  if not (t and en and r and PET_SPELL[en]) then return false end
+  local set = type(t[en]) == "table" and t[en] or {}
+  if set[r] then return false end
+  set[r] = true; t[en] = set
+  return true
+end
+local function notePetSpell(sid)
+  local e = sid and FLT.PET_TEACH_SPELLS and FLT.PET_TEACH_SPELLS[sid]
+  if not e then return false end
+  if addKnownRank(e[1], e[2]) and petUI and petUI.refreshKnown then petUI.refreshKnown() end
+  return true
+end
+-- every rank the hunter knows, straight from the game (IsPlayerSpell on those IDs) - only ever adds; ignored when the answer
+-- is "yes" for nearly everything (then the function does not know these spells)
+local function scanKnownSpells()
+  local T = FLT.PET_TEACH_SPELLS
+  if not (T and IsPlayerSpell) then return end
+  local hits, all = {}, 0
+  for sid, e in pairs(T) do
+    all = all + 1
+    local ok, known = pcall(IsPlayerSpell, sid)
+    if ok and known and not FLT.IsSecret(known) then hits[#hits + 1] = e end
+  end
+  if all == 0 or #hits > all * 0.9 then return end
+  local changed = false
+  for _, e in ipairs(hits) do if addKnownRank(e[1], e[2]) then changed = true end end
+  if changed and petUI and petUI.refreshKnown then petUI.refreshKnown() end
+end
+FLT._petScanKnownSpells = scanKnownSpells -- tests
+local scanPending
+local function scanKnownSoon()
+  if scanPending or not C_Timer then return end
+  scanPending = true
+  C_Timer.After(1, function() scanPending = nil; scanKnownSpells() end)
+end
+local learnPatterns
+local function noteLearnMessage(msg)
+  if type(msg) ~= "string" or FLT.IsSecret(msg) then return end
+  if not learnPatterns then
+    learnPatterns = {}
+    for _, g in ipairs({ "ERR_LEARN_ABILITY_S", "ERR_LEARN_SPELL_S", "ERR_PET_LEARN_ABILITY_S", "ERR_PET_LEARN_SPELL_S" }) do
+      local f = _G[g]
+      if type(f) == "string" and f:find("%s", 1, true) then
+        learnPatterns[#learnPatterns + 1] = "^" .. f:gsub("[%(%)%.%[%]%*%+%-%?%^%$]", "%%%0"):gsub("%%s", "(.+)") .. "$"
+      end
     end
   end
-  if found and knownTable() then OneForAllCharDB.petAbilitiesScanned = true end
+  for _, pat in ipairs(learnPatterns) do
+    local what = msg:match(pat)
+    if what then
+      local sid = tonumber(what:match("|Hspell:(%d+)"))
+      if notePetSpell(sid) then return end
+      what = what:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H[^|]*|h", ""):gsub("|h", "")
+      local name, sub = what:match("^%[?(.-)%]?%s*%((.-)%)%]?$")
+      name = name or what:match("^%[?(.-)%]?$")
+      local en = name and abilityEN(name)
+      local t = knownTable()
+      if en and PET_SPELL[en] and t then
+        -- beta25 (tester Deaders 19.11.: the Forever client says "You have learned a new spell: [Charge]." - no rank, the old
+        -- code took rank 1 although a Goretusk teaches rank 2): the rank from the text, else from the linked spell's subtext
+        -- ("Rank 2"), else rank 1 only for an ability with one rank - otherwise nothing (Beast Training reads it later)
+        local r = sub and sub:match("%d") and rankNumber(sub)
+        if not r and sid then
+          local st = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(sid)
+          if not st and GetSpellSubtext then st = GetSpellSubtext(sid) end
+          if type(st) == "string" and not FLT.IsSecret(st) and st:match("%d") then r = rankNumber(st) end
+        end
+        if not r then
+          local n = 0
+          for _, a in ipairs(FLT.PET_ABILITIES or {}) do if a.name == en then n = #(a.ranks or {}) end end
+          if n <= 1 then r = 1 end
+        end
+        if not r then return end
+        local set = type(t[en]) == "table" and t[en] or {}
+        if not set[r] then set[r] = true; t[en] = set; if petUI and petUI.refreshKnown then petUI.refreshKnown() end end
+      end
+      return
+    end
+  end
+end
+FLT._petLearnMessage = noteLearnMessage -- tests
+-- right-click on a rank in the Hunter Pets tab (6.2.12-beta23): mark it learned / not learned yourself (ranks learned before
+-- 6.2.11 that Beast Training never lists for a higher pet)
+function FLT:TogglePetRank(name, rank)
+  local t = knownTable()
+  if not (t and name and rank) then return end
+  local set = rankSet(t[name]) or {}
+  if set[rank] then set[rank] = nil else set[rank] = true end
+  t[name] = next(set) and set or nil
   if petUI and petUI.refreshKnown then petUI.refreshKnown() end
 end
-FLT.ScanPetAbilities = function() scanPetSpellbook(); scanBeastTraining() end
+
+-- The pet's spellbook is not read for known ranks any more (6.2.11, Discord jontasson 16.11.): a freshly tamed pet lists its abilities
+-- there before the hunter has learned them (the pet has to use them first), so only Beast Training counts.
+FLT.ScanPetAbilities = function() scanBeastTraining() end
 
 -- Stabled pets are only readable while the stable master window is open, so
 -- the last seen list is stored per character (OneForAllCharDB.stablePets).
@@ -490,17 +614,21 @@ local function checkTeacher(unit)
   local fams = myPetFamilies()
   if not next(fams) then return end
   local best
+  -- a rank above the highest known; with the switch also a missing lower one (6.2.11, user 17.11., off by default)
+  local lower = FLT.QoL and FLT.QoL.Get("petAlertLower")
   for _, e in ipairs(entries) do
-    local known = FLT:GetKnownPetRank(e.ability.name)
-    if (e.rank.rank or 1) > known and not FLT:IsPetAlertIgnored(e.ability.name) then
+    local rk, name = e.rank.rank or 1, e.ability.name
+    local known = FLT:GetKnownPetRank(name)
+    if (rk > known or (lower and not FLT:HasPetRank(name, rk))) and not FLT:IsPetAlertIgnored(name) then
       local fits = abilityFits(e.ability, fams)
-      if #fits > 0 and (not best or e.rank.rank > best.e.rank.rank) then best = { e = e, known = known, fits = fits } end
+      if #fits > 0 and (not best or rk > best.e.rank.rank) then best = { e = e, known = known, fits = fits } end
     end
   end
   if not best then return end
   if lastTamedNpc == npcID and UnitExists and UnitExists("pet") then return end
-  local petRank = activePetRank(best.e.ability.name)
-  if petRank and petRank >= (best.e.rank.rank or 1) then return end
+  local petRank, brk = activePetRank(best.e.ability.name), best.e.rank.rank or 1
+  -- the active pet already has it (a higher rank on the pet does not teach a lower one)
+  if petRank and (petRank == brk or (brk > best.known and petRank >= brk)) then return end
   alerted[npcID] = now
   local e = best.e
   local guid = UnitGUID and UnitGUID(unit)
@@ -533,8 +661,15 @@ do
       local _, cls = UnitClass("player")
       if cls ~= "HUNTER" then self:UnregisterAllEvents(); return end
       pcall(self.RegisterUnitEvent or self.RegisterEvent, self, "UNIT_SPELLCAST_START", "player")
-      for _, e in ipairs({"CRAFT_SHOW", "CRAFT_UPDATE", "UNIT_PET", "PET_BAR_UPDATE", "SPELLS_CHANGED", "PET_SPELL_POWER_UPDATE", "LEARNED_SPELL_IN_TAB", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT"}) do pcall(self.RegisterEvent, self, e) end
-      scanPetSpellbook()
+      for _, e in ipairs({"CRAFT_SHOW", "CRAFT_UPDATE", "UNIT_PET", "PET_STABLE_SHOW", "PET_STABLE_UPDATE", "NAME_PLATE_UNIT_ADDED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "CHAT_MSG_SYSTEM",
+        "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED"}) do pcall(self.RegisterEvent, self, e) end
+      if C_Timer then C_Timer.After(3, scanKnownSpells) end -- beta26: every known rank at login
+    elseif event == "LEARNED_SPELL_IN_TAB" or event == "LEARNED_SPELL_IN_SKILL_LINE" then
+      if not notePetSpell(arg1) then scanKnownSoon() end
+    elseif event == "SPELLS_CHANGED" then -- (debounced: one scan a second at most)
+      scanKnownSoon()
+    elseif event == "CHAT_MSG_SYSTEM" then -- (hunters only; a short match per system message)
+      noteLearnMessage(arg1)
     elseif event == "CRAFT_SHOW" or event == "CRAFT_UPDATE" then
       scanBeastTraining()
     elseif event == "PET_STABLE_SHOW" or event == "PET_STABLE_UPDATE" then
@@ -550,8 +685,7 @@ do
       checkTeacher("target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then
       checkTeacher("mouseover")
-    else
-      scanPetSpellbook()
+    else -- UNIT_PET: the active pet's family is marked
       if petUI and petUI.refreshKnown then petUI.refreshKnown() end
     end
   end)
@@ -619,7 +753,7 @@ local function createPetsPanel(parent)
     local function select(i)
       for j, r in ipairs(rows) do
         r.card:SetSelected(j == i)
-        if j == i then r.label:SetTextColor(FLT.SkinC(unpack(GOLD))) else r.label:SetTextColor(FLT.SkinC(0.92, 0.90, 0.84)) end
+        if j == i then r.label:SetTextColor(FLT.TextC(unpack(GOLD))) else r.label:SetTextColor(FLT.TextC(0.92, 0.90, 0.84)) end
       end
       for _, p in pairs(panes) do p:Hide() end
       if not panes[i] then
@@ -661,12 +795,12 @@ local function createPetsPanel(parent)
   local abilityIndex = {}
 
   local function heading(child, s, y)
-    local h = text(child, "GameFontNormal"); h:SetPoint("TOPLEFT", 0, y); h:SetText(s); h:SetTextColor(FLT.SkinC(unpack(GOLD)))
+    local h = text(child, "GameFontNormal"); h:SetPoint("TOPLEFT", 0, y); h:SetText(s); h:SetTextColor(FLT.TextC(unpack(GOLD)))
     return y - 20
   end
   local function para(child, s, y, template, r, g, b)
     local p = text(child, template or "GameFontHighlightSmall", 420); p:SetPoint("TOPLEFT", 0, y); p:SetText(s)
-    if r then p:SetTextColor(FLT.SkinC(r, g, b)) end
+    if r then p:SetTextColor(FLT.TextC(r, g, b)) end
     return y - math.max(16, (p:GetStringHeight() or 14) + 4)
   end
 
@@ -767,9 +901,9 @@ local function createPetsPanel(parent)
         pic:SetTexCoord(0.07, 0.93, 0.07, 0.93)
       end
       local ringTex = ring:CreateTexture(nil, "OVERLAY"); ringTex:SetAllPoints(); FLT.SetTex(ringTex, UI.ASSET_ROOT .. "frame_ring")
-      local t = text(child, "GameFontNormalLarge"); t:SetPoint("TOPLEFT", 118, -6); t:SetText(L[f.name]); t:SetTextColor(FLT.SkinC(unpack(GOLD)))
+      local t = text(child, "GameFontNormalLarge"); t:SetPoint("TOPLEFT", 118, -6); t:SetText(L[f.name]); t:SetTextColor(FLT.TextC(unpack(GOLD)))
       do local font, _, flags = t:GetFont(); if font then t:SetFont(font, 26, flags) end end
-      local petTag = text(child, "GameFontHighlightSmall", 260); petTag:SetPoint("LEFT", t, "RIGHT", 14, -2); petTag:SetTextColor(FLT.SkinC(0.35, 1, 0.45))
+      local petTag = text(child, "GameFontHighlightSmall", 260); petTag:SetPoint("LEFT", t, "RIGHT", 14, -2); petTag:SetTextColor(FLT.TextC(0.35, 1, 0.45))
       local dv = child:CreateTexture(nil, "ARTWORK"); FLT.SetTex(dv, UI.ASSET_ROOT .. "divider_ornate"); dv:SetSize(W - 112, 16); dv:SetPoint("TOPLEFT", 112, -36)
 
       local role = f.role
@@ -788,7 +922,7 @@ local function createPetsPanel(parent)
         local fact = facts[i]
         if fact then
           local ic = child:CreateTexture(nil, "ARTWORK"); ic:SetSize(16, 16); ic:SetPoint("TOPLEFT", 120, fy); FLT.SetTex(ic, fact[1]); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-          local l = text(child, "GameFontNormal"); l:SetPoint("LEFT", ic, "RIGHT", 8, 0); l:SetText(fact[2] .. ":"); l:SetTextColor(FLT.SkinC(unpack(GOLD)))
+          local l = text(child, "GameFontNormal"); l:SetPoint("LEFT", ic, "RIGHT", 8, 0); l:SetText(fact[2] .. ":"); l:SetTextColor(FLT.TextC(unpack(GOLD)))
           local v = text(child, "GameFontHighlight", W - 230); v:SetPoint("LEFT", l, "RIGHT", 6, 0); v:SetText(fact[3]); v:SetWordWrap(false)
           fy = fy - 20
         end
@@ -824,7 +958,7 @@ local function createPetsPanel(parent)
         local l = text(r, "GameFontHighlight"); l:SetPoint("LEFT", 36, 0); l:SetText(L[key:sub(1, 1):upper() .. key:sub(2)])
         local v = text(r, "GameFontHighlight"); v:SetPoint("RIGHT", -12, 0); v:SetText(val and ("x" .. val) or "-")
         local n = tonumber(val)
-        if n and n > 1.001 then v:SetTextColor(FLT.SkinC(0.45, 1, 0.45)) elseif n and n < 0.999 then v:SetTextColor(FLT.SkinC(1, 0.45, 0.40)) else v:SetTextColor(FLT.SkinC(0.95, 0.93, 0.88)) end
+        if n and n > 1.001 then v:SetTextColor(FLT.TextC(0.45, 1, 0.45)) elseif n and n < 0.999 then v:SetTextColor(FLT.TextC(1, 0.45, 0.40)) else v:SetTextColor(FLT.TextC(0.95, 0.93, 0.88)) end
       end
       local ab = box(child, bw + 8, y, bw, bh, N"Family abilities")
       local ay = -32
@@ -868,7 +1002,7 @@ local function createPetsPanel(parent)
             r = CreateFrame("Button", nil, tb); r:SetSize(W - 16, 30)
             UI.CardRow(r)
             r.n = text(r, "GameFontHighlight", 200); r.n:SetPoint("LEFT", 12, 0); r.n:SetWordWrap(false)
-            r.z = text(r, "GameFontHighlightSmall", 120); r.z:SetPoint("LEFT", 214, 0); r.z:SetTextColor(FLT.SkinC(0.84, 0.81, 0.74)); r.z:SetWordWrap(false)
+            r.z = text(r, "GameFontHighlightSmall", 120); r.z:SetPoint("LEFT", 214, 0); r.z:SetTextColor(FLT.TextC(0.84, 0.81, 0.74)); r.z:SetWordWrap(false)
             r.m = UI.GoldButton(r, L["Map"], 64, 20, UI.ASSET_ROOT .. "icon_map", 11); r.m:SetPoint("RIGHT", -6, 0)
             r.m:SetScript("OnClick", function() local d = r.data; if d then showBeast(d) end end)
             tameRows[i] = r
@@ -940,7 +1074,7 @@ local function createPetsPanel(parent)
         local k = FLT:GetKnownPetRank(a.name)
         return k > 0 and ("|cff59ff73" .. string.format(L["Rank %s"], k) .. "|r  " .. L["Pet Trainer"]) or L["Pet Trainer"]
       end
-      local k = FLT:GetKnownPetRank(a.name)
+      local k = FLT:CountPetRanks(a.name)
       local mute = FLT:IsPetAlertIgnored(a.name) and ("  |cff808080" .. L["(no alert)"] .. "|r") or ""
       if k > 0 then return "|cff59ff73" .. string.format(L["%d/%d learned"], math.min(k, #(a.ranks or {})), #(a.ranks or {})) .. "|r" .. mute end
       return string.format(L["%d ranks"], #(a.ranks or {})) .. mute
@@ -963,12 +1097,20 @@ local function createPetsPanel(parent)
         local m = fr:CreateMaskTexture(); FLT.SetTex(m, UI.ASSET_ROOT .. "talent_icon_mask2", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE"); m:SetAllPoints(pic); pic:AddMaskTexture(m)
       end
       local frame = fr:CreateTexture(nil, "OVERLAY"); frame:SetAllPoints(); FLT.SetTex(frame, UI.ASSET_ROOT .. "talent_frame"); frame:SetVertexColor(FLT.SkinC(0.98, 0.76, 0.30, 1))
-      local t = text(child, "GameFontNormalLarge"); t:SetPoint("TOPLEFT", 100, -8); t:SetText(L[a.name]); t:SetTextColor(FLT.SkinC(unpack(GOLD)))
+      local t = text(child, "GameFontNormalLarge"); t:SetPoint("TOPLEFT", 100, -8); t:SetText(L[a.name]); t:SetTextColor(FLT.TextC(unpack(GOLD)))
       do local font, _, flags = t:GetFont(); if font then t:SetFont(font, 24, flags) end end
-      local eff = text(child, "GameFontHighlight", W - 110); eff:SetPoint("TOPLEFT", 101, -38); eff:SetText(LN(a.effect or "")); eff:SetTextColor(FLT.SkinC(0.92, 0.90, 0.84))
+      local eff = text(child, "GameFontHighlight", W - 110); eff:SetPoint("TOPLEFT", 101, -38); eff:SetText(LN(a.effect or "")); eff:SetTextColor(FLT.TextC(0.92, 0.90, 0.84))
       local alertCB = FLT.SkinBlizz(CreateFrame("CheckButton", nil, child, "UICheckButtonTemplate"))
       alertCB:SetSize(22, 22); alertCB:SetPoint("TOPRIGHT", -2, -4)
       local alertLbl = text(child, "GameFontHighlightSmall"); alertLbl:SetPoint("RIGHT", alertCB, "LEFT", -2, 0); alertLbl:SetText(L["Alert for this ability"])
+      -- beta26 (tester Deaders 19.11.: "Demoralizing Screech" ran under "Alert for this ability"): a long name gets a smaller
+      -- font (down to 16), then it is cut at the label
+      do
+        local room = W - 100 - (alertLbl:GetStringWidth() or 110) - 34
+        local font, size, flags = t:GetFont()
+        while font and size and size > 16 and (t:GetStringWidth() or 0) > room do size = size - 1; t:SetFont(font, size, flags) end
+        if (t:GetStringWidth() or 0) > room then t:SetWidth(room); t:SetWordWrap(false) end
+      end
       alertCB:SetScript("OnClick", function(self) FLT:SetPetAlertIgnored(a.name, not self:GetChecked()) end)
       alertCB:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:AddLine(L["Pet ability alert"], 1, 0.82, 0)
@@ -986,7 +1128,7 @@ local function createPetsPanel(parent)
       local paw = fam:CreateTexture(nil, "ARTWORK"); paw:SetSize(34, 34); paw:SetPoint("TOPLEFT", 8, -8); FLT.SetTex(paw, PAW)
       local ft = UI.SmallCaps(fam, L["Supported Families"], 14, 10, GOLD); ft:SetPoint("TOPLEFT", 50, -9)
       local fl = text(fam, "GameFontHighlightSmall", W - 62); fl:SetPoint("TOPLEFT", 50, -28)
-      fl:SetText((a.families and #a.families > 0) and tlist(a.families) or "-"); fl:SetTextColor(FLT.SkinC(0.85, 0.83, 0.77))
+      fl:SetText((a.families and #a.families > 0) and tlist(a.families) or "-"); fl:SetTextColor(FLT.TextC(0.85, 0.83, 0.77))
       local famH = math.max(50, 28 + math.max(14, fl:GetStringHeight() or 14) + 10)
       fam:SetHeight(famH)
       local headBottom = fy - famH
@@ -996,7 +1138,7 @@ local function createPetsPanel(parent)
       local intro = {}
       local function addIntro(str, r, g, b)
         local p = text(child, "GameFontHighlightSmall", W - 10); p:SetText(str)
-        if r then p:SetTextColor(FLT.SkinC(r, g, b)) end
+        if r then p:SetTextColor(FLT.TextC(r, g, b)) end
         intro[#intro + 1] = p
       end
       if a.source == "trainer" then addIntro(L["Learned from any Pet Trainer."], 0.65, 0.85, 1) end
@@ -1004,7 +1146,7 @@ local function createPetsPanel(parent)
       for _, r in ipairs(a.ranks or {}) do if #(r.learnFrom or {}) > 0 then noneKnown = false end end
       if noneKnown then addIntro(L["New in WoW Forever: no beast that teaches this ability is known yet."], 0.65, 0.85, 1) end
       local scanHint = text(child, "GameFontDisableSmall", W - 10)
-      scanHint:SetText(L["Green = rank you already know. Summon your pet (or open Beast Training) so OneForAll can read your known ranks."])
+      scanHint:SetText(L["Green = rank you know. A rank counts once the game says \"You have learned a new ability\" - your pet has to use it first, taming alone is not enough. Opening Beast Training (spellbook) reads your ranks too. Right-click a rank to mark it yourself."])
 
       -- One card per rank: header line, effect, and the teaching beasts (fold out).
       for ri, r in ipairs(a.ranks or {}) do
@@ -1022,7 +1164,7 @@ local function createPetsPanel(parent)
         local body = CreateFrame("Frame", nil, card); body:SetPoint("TOPLEFT", 0, -30); body:SetPoint("TOPRIGHT", 0, -30); body:SetHeight(1)
         local by = 0
         if r.desc and r.desc ~= "" then
-          local d = text(body, "GameFontHighlightSmall", W - 40); d:SetPoint("TOPLEFT", 32, by); d:SetText(LN(r.desc)); d:SetTextColor(FLT.SkinC(0.86, 0.84, 0.78))
+          local d = text(body, "GameFontHighlightSmall", W - 40); d:SetPoint("TOPLEFT", 32, by); d:SetText(LN(r.desc)); d:SetTextColor(FLT.TextC(0.86, 0.84, 0.78))
           by = by - math.max(16, (d:GetStringHeight() or 14) + 6)
         end
         local beastsTop = by
@@ -1036,7 +1178,13 @@ local function createPetsPanel(parent)
           local d = text(body, "GameFontDisableSmall", W - 40); d:SetPoint("TOPLEFT", 32, by); d:SetText(L["No beast known that teaches this rank."]); by = by - 18
         end
         body.fullH, body.descH = -by + 6, -beastsTop + 6
-        hdr:SetScript("OnClick", function()
+        hdr:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        hdr:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(L["Right-click: mark as learned or not learned"], 0.85, 0.85, 0.85); GameTooltip:Show()
+        end)
+        hdr:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        hdr:SetScript("OnClick", function(_, button)
+          if button == "RightButton" then FLT:TogglePetRank(a.name, r.rank or ri); return end
           if not hasBeasts then return end
           open[ri] = not open[ri]
           child.relayout()
@@ -1069,19 +1217,17 @@ local function createPetsPanel(parent)
 
       child.refresh = function()
         alertCB:SetChecked(not FLT:IsPetAlertIgnored(a.name))
-        local known = FLT:GetKnownPetRank(a.name)
-        local scanned = type(OneForAllCharDB) == "table" and OneForAllCharDB.petAbilitiesScanned
-        if scanned then scanHint:Hide() else scanHint:Show() end
+        if a.source == "trainer" then scanHint:Hide() else scanHint:Show() end
         for _, bl in ipairs(blocks) do
-          local learned = known >= (bl.rank.rank or 1)
+          local learned = FLT:HasPetRank(a.name, bl.rank.rank or 1)
           bl.paw:ClearAllPoints()
           if learned then
-            bl.bg:SetFill(0.05, 0.15, 0.07, 0.95); bl.bg:SetBorder(0.30, 0.55, 0.30, 0.9); bl.label:SetTextColor(FLT.SkinC(0.35, 1, 0.45))
+            bl.bg:SetFill(0.05, 0.15, 0.07, 0.95); bl.bg:SetBorder(0.30, 0.55, 0.30, 0.9); bl.label:SetTextColor(FLT.TextC(0.35, 1, 0.45))
             bl.right:SetText("|cff59ff73" .. L["Learned"] .. "|r"); bl.paw:Hide()
           else
-            bl.bg:SetFill(0.060, 0.062, 0.074, 0.97); bl.bg:SetBorder(0.42, 0.33, 0.18, 0.95); bl.label:SetTextColor(FLT.SkinC(unpack(GOLD)))
+            bl.bg:SetFill(0.060, 0.062, 0.074, 0.97); bl.bg:SetBorder(0.42, 0.33, 0.18, 0.95); bl.label:SetTextColor(FLT.TextC(unpack(GOLD)))
             if bl.hasBeasts then
-              bl.right:SetText(string.format(L["%d beasts"], #bl.rank.learnFrom)); bl.right:SetTextColor(FLT.SkinC(0.86, 0.84, 0.78))
+              bl.right:SetText(string.format(L["%d beasts"], #bl.rank.learnFrom)); bl.right:SetTextColor(FLT.TextC(0.86, 0.84, 0.78))
               bl.paw:SetPoint("RIGHT", bl.right, "RIGHT", -(bl.right:GetStringWidth() or 50) - 6, 0); bl.paw:Show()
             else
               bl.right:SetText(""); bl.paw:Hide()
@@ -1244,7 +1390,6 @@ local function createPetsPanel(parent)
       local idx = views.families and views.families.markPet and views.families.markPet()
       if idx then views.families.select(idx) end
     end
-    scanPetSpellbook()
     petUI.refreshKnown()
   end)
   panel:Hide()
