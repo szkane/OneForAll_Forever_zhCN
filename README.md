@@ -1,32 +1,95 @@
-# OneForAll
+# OneForAll 简体中文版 (`OneForAll_Forever_zhCN`)
 
-All-in-one companion addon for **WoW Forever**. No other addons required.
+适用于 **WoW Forever** 的全能辅助插件（无需依赖其他插件）的**完整简体中文汉化版**。
 
-- **Gear Planner** – click a slot of your character to see upgrades from dungeons, quests, reputation and crafting that your class can use, with the gain in % for your talent spec (also in item tooltips), a wishlist, quest chains and the boss that drops an item, a source filter and your own stat weights; enchants, armor kits and scopes that fit each item and who can make them
-- **Armory** – item sets for your class (raid, dungeon, PvP, crafted, world; buttons for the main tiers) with the pieces you own, set bonuses and where they drop; reputation rewards by standing
-- **Dungeons & Raids** – dungeon maps with boss portraits (M inside a dungeon), bosses with levels, loot with drop chances, quests with quest chains and a map button for every quest giver and turn-in, dungeon keys and raid attunements; the new WoW Forever dungeons included
-- **Library Books** – which books you have, still need, and where to find them
-- **Professions** – a Skill-Up Helper with the cheapest way to your target skill and a step-by-step guide, a Profit page with the recipes worth crafting (both with Auctionator prices), a Crafting List that checks your bags, bank and other characters for the materials and buys missing ones at a merchant with one click, Merchant's Favor recipes, who in your guild (or on your other characters) knows a recipe, the nearest trainer of every profession
-- **Talent planner** – plan your talents with two saved presets per class, import builds from talentsforever.com / wowforevertalents.com and export your own; trainer window (also a tab in the spellbook) with the spells you can learn next, weapon skills and your class quests with progress
-- **Hunter pets** – where to tame which family, which abilities a pet can learn
-- **Map Landmarks** – dungeon and raid entrances, flight masters, zeppelins, ships, the Deeprun Tram and Library Books on the world map; click an entrance to open that dungeon
-- **Quality of Life** – optional helpers in groups with a search (an info bar at the top of the screen, guild members with OneForAll on the world map, auto repair, sell junk with your own junk list, hide the chat, quest XP on the experience bar, item compare with Shift, tooltip at the mouse, minimap button collector, square minimap, sparkle on herbs and ore, brighter class colors, low spell ranks on your action bars, popups and alerts and more); a welcome setup switches them on page by page
-- **Look** – one gold modern style that can be made see-through, and a logo in five colors
-- **Languages** – English, German, French and Spanish (Settings > General > Language); in a German, French or Spanish game client quest, NPC, item and zone names come in that language too
+> **Fork 说明**  
+> 本仓库 Fork 自原作者 Smoergi 的上游仓库：[smoergi/OneForAll_Forever](https://github.com/smoergi/OneForAll_Forever)。  
+> 本仓库专注于为中文玩家持续维护同步上游最新版本的**完整简体中文汉化（UI 界面 + 游戏实体数据库）**。  
+> 当前同步上游版本：**v6.2.16**
 
-## Download
+---
 
-Get the latest release on **CurseForge** and install it with the CurseForge app, or copy the `OneForAll` folder into the `Interface/AddOns` folder of your WoW Forever installation.
+## 本仓库的改动说明
 
-Open the addon with `/ofa` or the minimap button. All commands are listed in `OneForAll/README.txt`.
+相比上游原版仓库，我们完成了以下汉化与适配工作：
 
-## Bug reports and ideas
+- **全量 UI 界面汉化（`OneForAll/Locales/zhCN.lua`）**：完整翻译全部 **2,384 条**插件界面词条（涵盖英雄榜、配装规划器、地下城与团队副本、专业技能、便捷功能、天赋树、藏书馆书籍、猎人宠物与设置面板），遵循魔兽世界国服经典旧世/怀旧服官方术语习惯，并严格校验了所有格式化占位符（`%s`、`%d`、`%%`）与颜色代码。
+- **完整游戏实体名称库（`OneForAll/Locales/Names_zhCN.lua`）**：内置 **8,489 条**简体中文名称映射，覆盖任务、NPC、物品、世界对象、副本首领、猎人可驯服野兽与职业训练师（整合 QuestieDB Forever 及经典旧世官方中文词库）。
+- **语言注册与加载适配（`OneForAll/Locales/Locale.lua`）**：在语言下拉菜单中新增 `简体中文`（`zhCN`）选项，兼容 `zhTW` 客户端自动映射，并确保在选用简体中文时稳定加载实体名称库。
+- **插件清单注册（`OneForAll/OneForAll.toc`）**：按加载顺序注册 `Locales\zhCN.lua` 与 `Locales\Names_zhCN.lua`，不影响原有其他语言支持。
 
-Please post bugs and ideas in our [Discord](https://discord.gg/bQhjSpdA3S) (#bug-reports or #suggestions) with a short description and, if possible, a screenshot.
-The bug button in the addon's title bar shows the link and your recent errors to copy.
-`/ofa where` prints your current map and coordinates, which helps with wrong map pins.
+---
 
-## License
+## 插件核心功能
 
-Copyright (C) 2026 Smoergi. Licensed under the **GNU General Public License v3.0 or later** – see [LICENSE](LICENSE).
-Third-party data and attributions: [`OneForAll/THIRD_PARTY_LICENSES.txt`](OneForAll/THIRD_PARTY_LICENSES.txt) and [`OneForAll/DUNGEON_DATA_SOURCES.txt`](OneForAll/DUNGEON_DATA_SOURCES.txt).
+- **配装规划器（Gear Planner）**：点击角色装备栏即可查看当前职业可用的地下城、任务、声望与专业制造提升装备，显示基于当前天赋专精的提升百分比（同时显示在鼠标提示中）；支持心愿单、任务链查询、掉落首领定位、来源筛选与自定义属性权重，并列出适用的附魔、护甲片、瞄准镜及可制造来源。
+- **英雄榜 / 军械库（Armory）**：按职业汇总团本、地下城、PvP、制造与世界掉落套装，标记已拥有部件、套装效果与掉落来源；按声望等级展示各阵营声望奖励。
+- **地下城与团队副本（Dungeons & Raids）**：内置副本地图与首领头像（副本内按 `M` 查看）、首领等级、掉落与掉率、副本任务及前置任务链（所有接/交任务 NPC 均带地图定位按钮）、副本钥匙与团本开门任务，完整包含 WoW Forever 新增副本。
+- **藏书馆书籍（Library Books）**：追踪已收集、未收集的藏书以及获取坐标。
+- **专业技能（Professions）**：
+  - **冲级助手**：结合 Auctionator 拍卖行价格、商人售价与训练师费用，规划从当前技能点到目标等级的最省钱冲级路线，并支持逐步指引；
+  - **制造收益**：对比材料成本与拍卖行售价，筛选值得制造的配方；
+  - **制作清单**：统计背包、银行与其他角色库存材料，可在商人处一键购买缺失材料；
+  - 支持商人恩惠配方、公会/小号配方查询及最近专业训练师定位。
+- **天赋规划器（Talent Trees）**：每职业支持 2 套天赋预设，支持从 `talentsforever.com` / `wowforevertalents.com` 导入与导出构筑；内置训练师技能窗口（同时作为法术书标签页），展示可学习技能、武器技能与职业任务进度。
+- **猎人宠物（Hunter Pets）**：展示全宠物家族属性修正、食物喜好、家族技能、各等级技能学习来源、可驯服野兽坐标与稀有野兽推荐。
+- **世界地图标记（Map Landmarks）**：在世界地图上标注副本入口、飞行点、飞艇、船只、矿道地铁与藏书馆书籍位置，点击副本入口即可直接打开对应副本页面。
+- **便捷功能（Quality of Life）**：分类清晰且支持搜索的可选增强工具（顶部信息栏、世界地图显示使用 OneForAll 的公会成员、自动修理、自动出售垃圾与自定义垃圾列表、隐藏聊天框、经验条显示任务经验、按 Shift 对比装备、鼠标位置显示提示、小地图图标收纳、方形小地图、草药/矿点高亮闪烁、高亮职业颜色、动作条低级法术提醒、弹窗与提醒等），并提供分步引导的欢迎配置向导。
+- **界面外观**：现代金色风格，支持调节窗口透明度与 5 种配色小地图图标。
+
+---
+
+## 下载与安装
+
+### 方式一：从 Releases 下载（推荐）
+
+1. 前往本仓库的 [Releases 页面](https://github.com/szkane/OneForAll_Forever_zhCN/releases)，下载最新版本的 `OneForAll-v*-zhCN.zip` 压缩包。
+2. 解压压缩包，得到 `OneForAll` 文件夹。
+3. 将 `OneForAll` 文件夹复制（或覆盖）到你的 WoW Forever 客户端插件目录：
+   - **Windows**：`...\World of Warcraft\_forever_\Interface\AddOns\OneForAll`
+   - **macOS**：`/Applications/World of Warcraft/_forever_/Interface/AddOns/OneForAll`
+4. 请确认目录层级正确：打开 `Interface/AddOns/OneForAll` 后应能直接看到 `OneForAll.toc`（切勿多套一层文件夹）。
+5. 启动游戏（如游戏正在运行，首次安装或跨版本更新建议**完全退出游戏后重新登录**）。
+
+### 方式二：通过 Git 克隆
+
+```bash
+git clone https://github.com/szkane/OneForAll_Forever_zhCN.git
+```
+然后将仓库中的 `OneForAll` 子文件夹复制到上述 `Interface/AddOns/` 目录即可。
+
+---
+
+## 使用说明
+
+### 1. 切换为简体中文
+
+1. 进入游戏后，点击小地图上的 **OneForAll 图标**，或在聊天框输入 `/ofa` 打开插件主窗口。
+2. 点击窗口右上角的 **设置（齿轮图标）**。
+3. 在 **General（常规）** 中找到 **Language（语言）** 下拉框，选择 **`简体中文`**。
+4. 在弹出的提示框中点击 **Reload（重载界面）**，或手动输入 `/reload`，即可切换为完整简体中文界面。
+
+### 2. 常用命令
+
+| 命令 | 说明 |
+| :--- | :--- |
+| `/ofa` | 打开 / 关闭 OneForAll 主窗口 |
+| `/ofa craft` | 直接打开专业制作清单 |
+| `/ofa scale` | 重置插件窗口缩放比例与高度 |
+| `/ofa where` | 打印当前所在地图 ID 与坐标（方便反馈坐标错误） |
+
+更多命令说明可查看插件目录内的 `OneForAll/README.txt`。
+
+---
+
+## 问题反馈与致谢
+
+- **汉化问题 / 安装问题**：如发现翻译错漏、未翻译词条或安装异常，欢迎在本仓库提交 [Issue](https://github.com/szkane/OneForAll_Forever_zhCN/issues)。
+- **原版功能建议与插件 Bug**：请前往原作者社区 [Discord](https://discord.gg/bQhjSpdA3S)（`#bug-reports` 或 `#suggestions`）反馈，插件标题栏的 Bug 按钮也可一键复制报错信息。
+
+---
+
+## 开源协议
+
+Copyright (C) 2026 Smoergi. 本项目延续上游仓库的 **GNU General Public License v3.0 or later** 开源协议，详见 [LICENSE](LICENSE)。  
+第三方数据与版权归属说明请参见 [`OneForAll/THIRD_PARTY_LICENSES.txt`](OneForAll/THIRD_PARTY_LICENSES.txt) 与 [`OneForAll/DUNGEON_DATA_SOURCES.txt`](OneForAll/DUNGEON_DATA_SOURCES.txt)。
