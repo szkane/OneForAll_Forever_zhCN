@@ -5,6 +5,9 @@ local _, FLT = ...
 -- was anfangen und den eingang oder einen boss noch eintragen"): only the positions (game facts anyone can see in the game),
 -- converted to our canvas yards by fitting its map onto ours with the bosses both show (Alcaz Prison about 2 yards, Sunken
 -- Temple about 8, The Drowned City and Krol'dok about 60 - that map is drawn by hand). A position seen in the game wins.
+-- roomMask = { file, u1, v1, u2, v2 } a soft mask (Assets\Maps\<file>) over the ROOM pictures too, so only what lies inside it shows
+-- on black (6.6.0-beta8).
+-- bosses = { [our boss name] = { u, v } } moves a boss pin of Data/DungeonMaps.lua (6.6.0-beta7: seen in the game by the user).
 -- entrance = { u, v }; marks = { { text, u, v, title, tip } } - a plain number on the map (no symbol), title / tip are English
 -- texts translated where shown.
 local function N(t) return t end -- (marks an English text for tools/locale/extract.py)
@@ -12,6 +15,14 @@ local EXTRA = {
   ["Alcaz Prison"] = { entrance = { 14218.6, 25863.7 } },
   ["The Drowned City"] = { entrance = { 14886.1, 30352 } },
   ["Krol'dok Stronghold"] = { entrance = { 20696, 24736.5 } },
+  -- the user's screenshot 30.11.2026 15:44 ("bei black fathom deeps ist ein boss falsch ... mit einem X markiert"): west of Baron Aquanis
+  ["Blackfathom Deeps"] = { bosses = { ["Lorgus Jett"] = { 17055, 17830 } } },
+  -- the user's screenshot 30.11.2026 21:47 ("ich steh am dungeon eingang"): our own position arrow there, west of the Unstable Sentinel
+  ["City of Dalaran"] = { entrance = { 16696, 16740 } },
+  -- user 30.11.2026 15:57 "razorfen kraul hat immer noch eine andere karte als alle anderen ... braune flaeche und die ist auch noch schief"
+  -- (its room pictures are filled to the edge with flat ground and turned 137 degrees): a mask of the bramble area, made from the room
+  -- pictures themselves (flat ground = little texture; tools/dungeon-maps/roommask.py), like Razorfen Downs
+  ["Razorfen Kraul"] = { roomMask = { "47_mask.tga", 14913.9, 14709.1, 15809.3, 15250.5 } },
   -- the six Atal'ai statues around Atal'alarion's pit, in the order they must be used (1 south, 2 north, 3 south-west,
   -- 4 south-east, 5 north-west, 6 north-east)
   ["The Temple of Atal'Hakkar"] = { marks = {
@@ -24,5 +35,10 @@ for name, e in pairs(EXTRA) do
   if m then
     if e.entrance and not m.entrance then m.entrance = e.entrance end
     if e.marks then m.marks = e.marks end
+    if e.roomMask then m.roomMask = e.roomMask end
+    for _, b in ipairs(e.bosses and m.bosses or {}) do
+      local at = e.bosses[b[1]]
+      if at then b[2], b[3] = at[1], at[2] end
+    end
   end
 end

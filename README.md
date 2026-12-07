@@ -14,12 +14,12 @@
 > **项目说明**  
 > 原版插件由 **Smoergi** 开发并发布于 [CurseForge](https://www.curseforge.com/wow/addons/oneforall-forever)。  
 > 本仓库为独立维护的简体中文汉化版本，持续基于 CurseForge 官方发布包同步更新，为中文玩家提供完整的 **UI 界面与游戏实体中文汉化**。  
-> 当前同步版本：**v6.2.16**
+> 当前同步版本：**v6.10.0**
 
 ### 本仓库的汉化与改动
 
-- **全量 UI 界面汉化（`OneForAll/Locales/zhCN.lua`）**：完整翻译全部 **2,384 条**插件界面词条（涵盖英雄榜、配装规划器、地下城与团队副本、专业技能、便捷功能、天赋树、藏书馆书籍、猎人宠物与设置面板），遵循魔兽世界国服经典旧世/怀旧服官方术语习惯，并严格保留所有格式占位符（`%s`、`%d`、`%%`）与颜色代码。
-- **完整游戏实体名称库（`OneForAll/Locales/Names_zhCN.lua`）**：内置 **8,489 条**简体中文名称映射，覆盖任务、NPC、物品、世界对象、副本首领、猎人可驯服野兽与职业训练师（整合 QuestieDB Forever 及经典旧世官方中文词库）。
+- **全量 UI 界面汉化（`OneForAll/Locales/zhCN.lua`）**：完整翻译全部 **2,845 条**插件界面词条（涵盖英雄榜、配装规划器、地下城与团队副本、专业技能、便捷功能、天赋树、藏书馆书籍、猎人宠物与设置面板），遵循魔兽世界国服经典旧世/怀旧服官方术语习惯，并严格保留所有格式占位符（`%s`、`%d`、`%%`）与颜色代码。
+- **完整游戏实体名称库（`OneForAll/Locales/Names_zhCN.lua`）**：内置 **11,437 条**简体中文名称映射，覆盖任务、NPC、物品、世界对象、副本首领、猎人可驯服野兽与职业训练师（整合 QuestieDB Forever 及经典旧世官方中文词库）。
 - **语言注册与加载适配（`OneForAll/Locales/Locale.lua`）**：在语言下拉菜单中新增 `简体中文`（`zhCN`）选项，兼容 `zhTW` 客户端自动映射，并确保在选用简体中文时稳定加载实体名称库。
 - **插件清单注册（`OneForAll/OneForAll.toc`）**：按加载顺序注册 `Locales\zhCN.lua` 与 `Locales\Names_zhCN.lua`，不影响原有其他语言支持。
 
@@ -88,12 +88,12 @@ A complete **Simplified Chinese (`zhCN`)** localization edition of **OneForAll**
 > **About This Repository**  
 > The original **OneForAll** addon is created by **Smoergi** and officially distributed on [CurseForge](https://www.curseforge.com/wow/addons/oneforall-forever).  
 > This repository is independently maintained to provide up-to-date **Simplified Chinese UI and game entity localization**, synced from official CurseForge releases.  
-> Current synced version: **v6.2.16**
+> Current synced version: **v6.10.0**
 
 ### Localization Changes
 
-- **Full UI Translation (`OneForAll/Locales/zhCN.lua`)**: Complete Simplified Chinese translation of all **2,384** UI strings (Armory, Gear Planner, Dungeons & Raids, Professions, Quality of Life, Talent Trees, Library Books, Hunter Pets, and Settings) following official World of Warcraft Classic Chinese terminology, with all format specifiers (`%s`, `%d`, `%%`) and color codes verified.
-- **Game Entity Names Database (`OneForAll/Locales/Names_zhCN.lua`)**: **8,489** localized entity names covering quests, NPCs, items, world objects, dungeon bosses, tameable hunter beasts, and class trainers (combining QuestieDB Forever and Classic Chinese databases).
+- **Full UI Translation (`OneForAll/Locales/zhCN.lua`)**: Complete Simplified Chinese translation of all **2,845** UI strings (Armory, Gear Planner, Dungeons & Raids, Professions, Quality of Life, Talent Trees, Library Books, Hunter Pets, and Settings) following official World of Warcraft Classic Chinese terminology, with all format specifiers (`%s`, `%d`, `%%`) and color codes verified.
+- **Game Entity Names Database (`OneForAll/Locales/Names_zhCN.lua`)**: **11,437** localized entity names covering quests, NPCs, items, world objects, dungeon bosses, tameable hunter beasts, and class trainers (combining QuestieDB Forever and Classic Chinese databases).
 - **Locale Registration (`OneForAll/Locales/Locale.lua`)**: Registers `简体中文` (`zhCN`) in the language dropdown, aliases `zhTW` to `zhCN`, and ensures localized entity names load reliably when `zhCN` is selected.
 - **TOC Registration (`OneForAll/OneForAll.toc`)**: Loads `Locales\zhCN.lua` and `Locales\Names_zhCN.lua` alongside existing languages.
 

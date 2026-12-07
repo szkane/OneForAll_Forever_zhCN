@@ -2,7 +2,7 @@ local _, FLT = ...
 
 -- Skill-Up Helper (6.2.6, user 12.11.2026; Tailoring pilot, all crafting professions since beta15): the cheapest way
 -- from the current skill to a target.
--- Prices: Auctionator's public API (if installed), vendor prices (seen at a merchant > Data/ProfessionFees.lua from the
+-- Prices: Auctionator's public API or TSM's (TSM_API, 6.4.0; whichever is installed - see SU.AHPrice), vendor prices (seen at a merchant > Data/ProfessionFees.lua from the
 -- client), trainer fees (seen at the trainer > CMaNGOS data). Materials you have (bags, bank, other characters - the
 -- Crafting List's stock) count as free (user's choice 1). Resale value is shown, never counted (choice 2).
 -- The plan picks per skill point the recipe with the lowest expected cost (chance per craft: orange 1, then falling
@@ -25,8 +25,76 @@ local GetItemCount = GetItemCount or (C_Item and C_Item.GetItemCount)
 local function atr() local a = type(Auctionator) == "table" and Auctionator.API and Auctionator.API.v1; return type(a) == "table" and a or nil end
 function SU.HasAuctionator() local a = atr(); return a and type(a.GetAuctionPriceByItemID) == "function" or false end
 local function call(fn, ...) if type(fn) ~= "function" then return nil end local ok, v = pcall(fn, ...); if ok then return v end end
-function SU.AHPrice(id) local a = atr(); local p = a and call(a.GetAuctionPriceByItemID, CALLER, id); return type(p) == "number" and p > 0 and p or nil end
+local function atrPrice(id) local a = atr(); local p = a and call(a.GetAuctionPriceByItemID, CALLER, id); return type(p) == "number" and p > 0 and p or nil end
 function SU.AHAge(id) local a = atr(); local d = a and call(a.GetAuctionAgeByItemID, CALLER, id); return type(d) == "number" and d or nil end
+-- TradeSkillMaster (6.4.0-beta1, user 27.11.2026: "alles was auctionator kann sollte auch tsm koennen. es gibt viele leute die
+-- haben kein auctionator aber tsm"): TSM_API.GetCustomPriceValue("DBMinBuyout", "i:<id>") - the cheapest buyout of the TSM
+-- app's last auction house snapshot (user: "Mindestpreis"), DBMarket when there is none. TSM_API raises an error on unknown
+-- keys, so it is read with rawget; without the TSM desktop app the DB sources give nothing.
+local function tsm()
+  local t = rawget(_G, "TSM_API")
+  return type(t) == "table" and type(rawget(t, "GetCustomPriceValue")) == "function" and t or nil
+end
+function SU.HasTSM() return tsm() and true or false end
+function SU.HasAHPrices() return SU.HasAuctionator() or SU.HasTSM() end
+local tsmKey = {} -- "i:<id>" built once per item (hot loops: Profit, Skill-Up plan)
+local function tsmPrice(id)
+  local t = tsm()
+  if not t or type(id) ~= "number" then return nil end
+  local k = tsmKey[id]
+  if not k then k = "i:" .. id; tsmKey[id] = k end
+  local p = call(t.GetCustomPriceValue, "DBMinBuyout", k)
+  if not (type(p) == "number" and p > 0) then p = call(t.GetCustomPriceValue, "DBMarket", k) end
+  return type(p) == "number" and p > 0 and p or nil
+end
+-- which one counts (QoL "ahSource"): "auto" (user: "falls beide der aktuellere Preis") = Auctionator's price when it was seen
+-- today and Auctionator scanned within the last hour (the TSM app's snapshot is about an hour old at most), else TSM's, else
+-- Auctionator's older one; "tsm" / "auctionator" = that one first, the other when it has no price.
+local lastScanAt, lastScanT = -100, nil
+local function freshAtr()
+  local now = GetTime and GetTime() or 0
+  if now - lastScanAt > 5 then lastScanAt, lastScanT = now, SU.LastScan and SU.LastScan() or nil end
+  return lastScanT and time and time() - lastScanT < 3600
+end
+local function mode()
+  local q = FLT.QoL and FLT.QoL.Get and FLT.QoL.Get("ahSource")
+  return (q == "tsm" or q == "auctionator") and q or "auto"
+end
+-- price and where it came from ("auctionator" / "tsm"), nil when neither knows the item
+function SU.AHPriceSrc(id)
+  local m = mode()
+  if m == "tsm" then
+    local p = tsmPrice(id); if p then return p, "tsm" end
+    p = atrPrice(id); return p, p and "auctionator" or nil
+  end
+  local a = atrPrice(id)
+  if m == "auctionator" then
+    if a then return a, "auctionator" end
+    local p = tsmPrice(id); return p, p and "tsm" or nil
+  end
+  if a and SU.AHAge(id) == 0 and freshAtr() then return a, "auctionator" end
+  local p = tsmPrice(id); if p then return p, "tsm" end
+  return a, a and "auctionator" or nil
+end
+function SU.AHPrice(id) local p = SU.AHPriceSrc(id); return p end
+-- 6.4.0-beta2 (user 27.11.: switching "Auction prices from" with the Crafting List or Professions open changed their button only
+-- after a reload): open pages that show prices or the list button register here and are painted again on a switch
+local srcCB = {}
+function SU.OnSourceChange(fn) srcCB[#srcCB + 1] = fn end
+function SU.SourceChanged()
+  lastScanAt = -100
+  for _, fn in ipairs(srcCB) do pcall(fn) end
+  if SU._onDB then SU._onDB() end -- the Skill-Up page (and its guide)
+  if SU.RefreshGuide then pcall(SU.RefreshGuide) end -- the guide on its own (the page closed)
+end
+if FLT.QoL and FLT.QoL.On then FLT.QoL.On("ahSource", SU.SourceChanged) end
+-- where shopping lists go: Auctionator (a real shopping list) or TSM (a search to paste into its Browse tab); nil = neither
+function SU.ShoppingTarget()
+  local a, t = SU.HasAuctionator(), SU.HasTSM()
+  if a and (not t or mode() ~= "tsm") then return "auctionator" end
+  if t then return "tsm" end
+  return nil
+end
 local function seenDB(key) return type(OneForAllDB) == "table" and type(OneForAllDB[key]) == "table" and OneForAllDB[key] or nil end
 function SU.VendorPrice(id)
   local seen = seenDB("merchantPrices")
@@ -100,11 +168,17 @@ function SU.Chance(r, s)
   if s >= gr or gr <= y then return 0 end
   return (gr - s) / (gr - y)
 end
+-- vendors who sell their patterns for tokens and reputation, not for money (6.8.0-beta17, Discord trarre 01.12.: "Pattern: Mystic
+-- Thick Armor Kit" from Gorhak for 35s - it needs Carved Centaur Totems and good standing): never planned from them
+local TOKEN_VENDORS = { [253139] = true, [253140] = true } -- Gorhak, Molkar (Desolace centaurs)
+SU.TOKEN_VENDORS = TOKEN_VENDORS
 -- a vendor of my faction sells the recipe item
 local function myVendor(r, fac)
   local v = r.src and r.src.v
   if not v then return nil end
-  for _, e in ipairs(v) do if not e.fac or not fac or e.fac == fac or e.fac == "AH" then return e end end
+  for _, e in ipairs(v) do
+    if not TOKEN_VENDORS[e[1]] and (not e.fac or not fac or e.fac == fac or e.fac == "AH") then return e end
+  end
   return nil
 end
 -- the reputation a recipe item asks for (Data/ProfessionFees.lua: ItemSparse standing 4 friendly ... 7 exalted) is met
@@ -119,9 +193,24 @@ function SU.HasRep(item)
   return type(standing) == "number" and standing - 1 >= need[2] or false
 end
 -- how to get a recipe: cost (copper, 0 = free), kind ("known", "trainer", "vendor", "ah", "bag") or nil = not plannable
+-- recipes the player left out (6.5.0, Discord kovalsky. / reportt: "no way to tell the planner 'not this one'"): right-click a
+-- step on the Skill-Up Helper page; OneForAllDB.skillUp.skip[prof][spell] = true (all characters)
+function SU.Skipped(prof)
+  if type(OneForAllDB) ~= "table" then return {} end
+  local d = OneForAllDB.skillUp or {}; OneForAllDB.skillUp = d
+  d.skip = d.skip or {}
+  d.skip[prof] = d.skip[prof] or {}
+  return d.skip[prof]
+end
+function SU.SetSkipped(prof, spell, on) SU.Skipped(prof)[spell] = on and true or nil end
+function SU.SkippedCount(prof) local n = 0; for _ in pairs(SU.Skipped(prof)) do n = n + 1 end; return n end
+function SU.ClearSkipped(prof) if type(OneForAllDB) == "table" and OneForAllDB.skillUp and OneForAllDB.skillUp.skip then OneForAllDB.skillUp.skip[prof] = nil end end
 function SU.Acquire(prof, r, p, opts, fac)
   if r.side and fac and r.side ~= fac then return nil end
+  if SU.Skipped(prof)[r.s] then return nil end
   if FLT.CRAFT_COOLDOWN and FLT.CRAFT_COOLDOWN[r.s] then return nil end -- Mooncloth & co.: days between crafts
+  -- Sewing Machine / Iron Oven: campsite stations put down only at skill 300 (6.8.0-beta17, Data/ProfessionTools.lua)
+  if FLT.RECIPE_STATION and FLT.RECIPE_STATION[r.s] then return nil end
   if (p.known and p.known[r.s]) or r.start then return 0, "known" end
   if r.ri and not SU.HasRep(r.ri) then return nil end
   local spec = r.ri and FLT.RECIPE_SPEC and FLT.RECIPE_SPEC[r.ri] -- Weaponsmith / Goblin ... patterns: only that specialization
@@ -160,9 +249,17 @@ end
 
 -- Plan -------------------------------------------------------------------------------------------------------------
 -- unit cost of an item for the plan: owned share free (cover[id] 0..1), else the cheaper of buying and crafting it
+-- leather is skinned or bought, never made from the leather below it as a material (6.5.1, Discord 30.11.2026: "telling me to buy
+-- 100k leather scraps ... instead of plain leather"): Light from 3 scraps, Medium from 4 Light, Heavy from 5 Medium, Thick from
+-- 6 Heavy - a cheap scrap price turned one Thick Leather into 360 scraps. The recipes stay as skill-up steps.
+local SKINNED = { [2318] = true, [2319] = true, [4234] = true, [4304] = true, [8170] = true }
+SU.SKINNED = SKINNED
 local function makeCoster(prof, list, avail, cover)
   local byItem = {}
-  for _, r in ipairs(list) do if r.i and avail[r] then byItem[r.i] = byItem[r.i] or r end end
+  -- a recipe with days between crafts (FLT.CRAFT_COOLDOWN: Mooncloth, Transmutes ...) is no way to make a material - it is bought
+  -- (6.2.18, Discord sleaker 25.11.: Mooncloth Leggings cost 8g with Mooncloth counted at its Felcloth price)
+  local cd = FLT.CRAFT_COOLDOWN or {}
+  for _, r in ipairs(list) do if r.i and avail[r] and not cd[r.s] and not SKINNED[r.i] then byItem[r.i] = byItem[r.i] or r end end
   local memo, busy = {}, {}
   local function unit(id)
     if memo[id] then return memo[id] end
@@ -278,7 +375,7 @@ local function routeDB()
   OneForAllCharDB.skillUpRoute = OneForAllCharDB.skillUpRoute or {}
   return OneForAllCharDB.skillUpRoute
 end
-local function keptRoute(prof, opts, from, to, avail, list)
+local function keptRoute(prof, opts, from, to, avail, list, minAt)
   local db = routeDB(); local k = db and db[prof]
   if opts.fresh or type(k) ~= "table" or k.to ~= to or k.ah ~= (opts.ah and true or false) or k.vendor ~= (opts.vendor == true) then return nil end
   local bySpell = {}
@@ -289,6 +386,7 @@ local function keptRoute(prof, opts, from, to, avail, list)
     if not (r and avail[r]) then return nil end
     if g[3] > from then
       local a = math.max(g[2], from)
+      if a < (minAt and minAt[r] or 0) then return nil end -- its trainer does not open yet at that skill (beta10)
       for x = a, g[3] - 1 do if SU.Chance(r, x) <= 0 then return nil end end -- grey or not yet learnable there
       segs[#segs + 1] = { r = r, a = a, b = g[3], a0 = g[2] } -- a0: where the step began (guide bar)
     end
@@ -343,7 +441,20 @@ function SU.Plan(prof, opts)
   end
   local function capAt(s) local c = cap; for _, t in ipairs(trainings) do if s >= t.at then c = t.cap end end return c end
   local ctx = { from = from, to = to, trainings = trainings, acqC = acqC, acqK = acqK, feeUnknown = feeUnknown, fac = fac, avail = avail, list = list }
-  local kept = keptRoute(prof, opts, from, to, avail, list)
+  -- a recipe from a trainer can be started only once one of its teachers opens his window (SU.TrainerMinSkill / RecipeTeachers,
+  -- beta10 / beta11)
+  local minAt = {}
+  for r in pairs(avail) do
+    if acqK[r] == "trainer" then
+      local m
+      for _, t in ipairs(SU.RecipeTeachers(prof, r) or {}) do
+        local x = SU.TrainerMinSkill(prof, t)
+        if not m or x < m then m = x end
+      end
+      if m and m > 0 then minAt[r] = m end
+    end
+  end
+  local kept = keptRoute(prof, opts, from, to, avail, list, minAt)
   if kept then local pl = SU.Build(prof, kept, ctx); pl.kept = true; return pl end
   -- owned materials: pass 1 prices everything; later passes make the owned share of what the last plan needs free
   local cover = {}
@@ -360,7 +471,7 @@ function SU.Plan(prof, opts)
       local nb, nr = nil, nil
       local okCap = s < capAt(s)
       for r in pairs(avail) do
-        local ch = okCap and cc[r] and SU.Chance(r, s) or 0
+        local ch = okCap and cc[r] and s >= (minAt[r] or 0) and SU.Chance(r, s) or 0
         if ch > 0 then
           local startCost = b + acqC[r]
           local prev = cont[r]
@@ -448,10 +559,17 @@ local function toolFor(r, got)
       if got[item] then return item end
       if not owned and SU.Have(item) > 0 then owned = item end
     end
-    if c == cat then exact = item end
+    -- the plain tool of the category: one that can be bought before a made one, then the lowest ID (Discord zlobr1978 24.11.:
+    -- Rough Copper Bomb asked for the Mithril Blacksmith Hammer - pairs() order picked any hammer of the category; 6.2.17-beta14)
+    if c == cat then
+      local bop = FLT.TOOL_BOP and FLT.TOOL_BOP[item] or false
+      local ebop = exact and FLT.TOOL_BOP and FLT.TOOL_BOP[exact] or false
+      if not exact or (ebop and not bop) or (bop == ebop and item < exact) then exact = item end
+    end
   end
   return owned or exact
 end
+SU._toolFor = toolFor -- tests
 
 -- buy an intermediate ready-made or craft it (6.2.12-beta18): OneForAllCharDB.skillUpPrep[prof][itemID] = "buy" / "craft";
 -- nil = the cheaper way
@@ -729,6 +847,84 @@ function SU.RecipeTrainers(prof, spell)
   end
   return #out > 0 and out or nil
 end
+-- which ranks a trainer teaches (1 Apprentice, 2 Journeyman, 4 Expert, 8 Artisan): seen at that trainer in game
+-- (OneForAllDB.trainerRanks, 6.2.18-beta13) > Data/ProfessionFees.lua > the title ("Junior ..." = Apprentice only, "Master" =
+-- all); second value true = only guessed (no data, no title rule)
+function SU.TrainerMask(prof, t)
+  local seen = type(OneForAllDB) == "table" and type(OneForAllDB.trainerRanks) == "table" and OneForAllDB.trainerRanks[t[1]]
+  if type(seen) == "number" and seen > 0 then return seen, false end
+  local f = FLT.PROFESSION_FEES and FLT.PROFESSION_FEES[prof]
+  local m = f and ((f.trainers and f.trainers[t[1]]) or (f.trainerNames and f.trainerNames[t[2]]))
+  if m then return m, false end
+  local title = t[3] or ""
+  if title:find("Junior", 1, true) then return 1, false end
+  if title:find("Master", 1, true) then return 15, false end
+  return 1, true -- Forever's own trainers: Apprentice only until seen
+end
+-- From which skill a trainer opens his window. In WoW Forever a trainer of a higher tier sends you away ("It's been so long since
+-- I was a novice myself ... Try talking to Tarn or Mak") until you can learn the rank he teaches:
+-- - 6.8.0-beta17 (Discord panoramix 02.12.: Timothy Worthington / Drakk Stonehand "won't train anyone below 200"): whoever
+--   teaches Artisan, from 200;
+-- - 6.10.0-beta10 (user 05.12.2026, screenshot: Una <Artisan Leatherworker> at skill 115 - the guide sent him there for Hillman's
+--   Shoulders): a trainer whose lowest rank is Expert from 125, Journeyman from 50. The same steps as the skill conditions of
+--   the trainers' greetings in the CMaNGOS classic-db (Una 125, Tarn 50, Mak any).
+-- The ranks seen at the trainer and the data's count together (a window read once may lack the lower ranks).
+-- Second value: the highest learn level he covers - the start of the next rank after the highest one he teaches (beta11, user
+-- 05.12.2026, Tarn's window: he teaches Journeyman and lists recipes of 25 ... 125): Apprentice 50, Journeyman 125, Expert 200,
+-- Artisan 300.
+function SU.TrainerMinSkill(prof, t)
+  local m = SU.TrainerMask(prof, t)
+  local f = FLT.PROFESSION_FEES and FLT.PROFESSION_FEES[prof]
+  local d = f and ((f.trainers and f.trainers[t[1]]) or (f.trainerNames and f.trainerNames[t[2]])) or 0
+  local function has(b) return math.floor(m / b) % 2 == 1 or math.floor(d / b) % 2 == 1 end
+  local up = (has(8) and 300) or (has(4) and 200) or (has(2) and 125) or 50
+  if has(8) then return 200, up end
+  if has(1) then return 0, up end
+  if has(2) then return 50, up end
+  if has(4) then return 125, up end
+  return 0, up
+end
+-- Who teaches a recipe in WoW Forever (beta11). The classic lists (SU.RecipeTrainers) say which trainers teach it - but Forever
+-- lowered many learn levels, and a recipe whose level now lies below the skill at which all its classic teachers open has moved
+-- down a tier: Hillman's Shoulders (classic 130, the Expert trainers Una / Telonis; Forever 105) is taught by Tarn, who teaches
+-- Journeyman (user 05.12.2026, screenshot of Tarn's window). Then the ordinary trainers whose levels cover it are named too.
+-- Everything else stays as the lists say (Runed Truesilver Rod: only some trainers; Forever's own recipes: their special NPCs).
+local regular = {}
+function SU.RecipeTeachers(prof, r)
+  local data = SU.RecipeTrainers(prof, r.s)
+  if not data or #data == 0 or r.s >= 1000000 or not r.req then return data end
+  local low
+  for _, t in ipairs(data) do
+    local x = SU.TrainerMinSkill(prof, t)
+    if not low or x < low then low = x end
+  end
+  if low <= r.req then return data end
+  local reg = regular[prof]
+  if not reg then -- the ordinary trainers: everyone who teaches something in the classic lists
+    reg = {}
+    for _, g in ipairs(FLT.PROFESSION_FEES[prof].teach) do for _, id in ipairs(g[1]) do reg[id] = true end end
+    regular[prof] = reg
+  end
+  local out, fac = {}, myFaction()
+  for _, t in ipairs(FLT.PROFESSION_TRAINERS and FLT.PROFESSION_TRAINERS[prof] or {}) do
+    if reg[t[1]] and (not fac or t[4] == "AH" or t[4] == fac) then
+      local lo, up = SU.TrainerMinSkill(prof, t)
+      if lo <= r.req and up >= r.req then out[#out + 1] = t end
+    end
+  end
+  if #out == 0 then return data end
+  for _, t in ipairs(data) do out[#out + 1] = t end
+  return out
+end
+-- the trainers of a list who open their window at that skill (all of them if none is left)
+function SU.ForSkill(prof, list, skill)
+  if not list or (skill or 0) >= 200 then return list end
+  local out = {}
+  for _, t in ipairs(list) do
+    if SU.TrainerMinSkill(prof, t) <= (skill or 0) then out[#out + 1] = t end
+  end
+  return #out > 0 and out or list
+end
 -- the nearest trainer that teaches a rank (Data/ProfessionFees.lua trainers; NPCs without data by their title)
 function SU.TrainersFor(prof, rankName)
   local f = FLT.PROFESSION_FEES and FLT.PROFESSION_FEES[prof]
@@ -748,8 +944,7 @@ function SU.TrainersFor(prof, rankName)
   for _, t in ipairs(FLT.PROFESSION_TRAINERS and FLT.PROFESSION_TRAINERS[prof] or {}) do
     local side = t[4]
     if not fac or side == "AH" or side == fac then
-      local m = f and f.trainers and f.trainers[t[1]]
-      if not m then m = (t[3] or ""):find("Master") and 15 or 1 end -- Forever's own trainers: Apprentice only until seen
+      local m = SU.TrainerMask(prof, t)
       if math.floor(m / bit) % 2 == 1 then out[#out + 1] = t end
     end
   end
@@ -766,6 +961,32 @@ local function itemNameOf(id)
   local n = CI and CI.GetItemNameByID and call(CI.GetItemNameByID, id)
   if not n then n = call((CI and CI.GetItemInfo) or _G.GetItemInfo, id) end
   return n
+end
+-- TSM has no shopping list API: the list as one TSM search (Browse tab) ("Name/exact/x20;Name/exact/x5") to copy and paste
+function SU.TSMSearch(plan)
+  local terms, missing = {}, 0
+  for _, sh in ipairs(plan and plan.ah or {}) do
+    local name = itemNameOf(sh.id)
+    if name then terms[#terms + 1] = name .. "/exact" .. ((tonumber(sh.n) or 0) > 0 and ("/x" .. math.floor(sh.n)) or "")
+    else
+      missing = missing + 1
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, sh.id) end
+    end
+  end
+  return table.concat(terms, ";"), #terms, missing
+end
+-- the shopping list to Auctionator or, without it, to TSM (copy popup); done(ok, missing) as SendToAuctionator
+function SU.SendShopping(plan, listName, done, tries)
+  if SU.ShoppingTarget() ~= "tsm" then return SU.SendToAuctionator(plan, listName, done) end
+  tries = tries or 0
+  local text, n, missing = SU.TSMSearch(plan)
+  if missing > 0 and tries < 4 and C_Timer and C_Timer.After then
+    C_Timer.After(0.5, function() SU.SendShopping(plan, listName, done, tries + 1) end)
+    return nil
+  end
+  local ok = n > 0 and FLT.UI and FLT.UI.ShowTSMSearch and (FLT.UI.ShowTSMSearch(text, listName) ~= false) or false
+  if done then done(ok and true or false, missing, "tsm") end
+  return ok
 end
 function SU.SendToAuctionator(plan, listName, done, tries)
   local a = atr()
@@ -809,13 +1030,21 @@ local function wantedItems()
   return wanted
 end
 function SU.ReadMerchant()
-  if not (GetMerchantNumItems and GetMerchantItemInfo and type(OneForAllDB) == "table") then return end
+  -- (6.5.0-beta7: through QoL.MerchantInfo - the modern client has no GetMerchantItemInfo, so prices were never read here)
+  local Q = FLT.QoL
+  if type(OneForAllDB) ~= "table" then return end
+  if not (Q and Q.MerchantInfo) then -- (QoL.lua not loaded: the old calls)
+    if not (GetMerchantNumItems and GetMerchantItemInfo) then return end
+    Q = { MerchantNum = function() return GetMerchantNumItems() or 0 end,
+      MerchantItemID = function(i) local id = GetMerchantItemID and GetMerchantItemID(i)
+        if not id and GetMerchantItemLink then local l = GetMerchantItemLink(i); id = l and tonumber(l:match("item:(%d+)")) end; return id end,
+      MerchantInfo = function(i) local n, _, p, q, a, pu, _, e = GetMerchantItemInfo(i); return n, p, q, a, pu, e end }
+  end
   local w = wantedItems()
-  for i = 1, GetMerchantNumItems() or 0 do
-    local id = GetMerchantItemID and GetMerchantItemID(i)
-    if not id and GetMerchantItemLink then local l = GetMerchantItemLink(i); id = l and tonumber(l:match("item:(%d+)")) end
+  for i = 1, Q.MerchantNum() do
+    local id = Q.MerchantItemID(i)
     if id and w[id] then
-      local _, _, price, qty, avail, _, _, extended = GetMerchantItemInfo(i)
+      local _, price, qty, avail, _, extended = Q.MerchantInfo(i)
       if type(avail) == "number" then -- -1 = no limit, else the stock left
         OneForAllDB.merchantLimited = OneForAllDB.merchantLimited or {}
         local ml = OneForAllDB.merchantLimited
@@ -855,3 +1084,9 @@ ev:SetScript("OnEvent", function(_, event)
   end
 end)
 SU._reset = function() wanted = nil end -- tests
+
+-- (6.4.1 - 6.6.0-beta16: learn levels that were estimates (rw) were raised to the trainer requirement of CMaNGOS classic-db in
+-- Data/ProfessionFees.lua. Removed in 6.6.0-beta17, user 30.11.2026 "passen die lernstufen jetzt?": for Blacksmithing, Leatherworking and
+-- Tailoring WoW Forever teaches 204 recipes earlier than Classic (mostly 25 points) - our web-list values were right (wowforever.ninja,
+-- questing.wiki; checked against the trainer requirements players recorded in game, 202 of 204 matching), the classic ones not. A
+-- requirement read at a trainer in the game (TrainerSpells) still replaces an estimate.)

@@ -25,6 +25,7 @@ local PAD_RANGES = { 1, 240 }
 local function ranges() return (GetCVar and GetCVar("GamePadEnable") == "1") and PAD_RANGES or RANGES end
 local MAX_ROWS = 8
 local LEARN_DELAY, LOGIN_DELAY, TRAINER_DELAY = 4, 8, 0.8
+local LOGIN_CONFIRM = 12 -- 6.4.1: a second look after login before the popup (see LR.Check)
 
 local function Q() return FLT.QoL end
 local function enabled() return Q() and Q().Get("lowRank") and true or false end
@@ -57,6 +58,24 @@ local function spellIcon(id)
   if not tex and GetSpellTexture then pcall(function() tex = GetSpellTexture(id) end) end
   return tex or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
+
+-- the spell a bar slot really holds (6.2.18, Discord zaelrath 25.11.: since the client builds of 24./25.11. GetActionInfo gives
+-- the spell's first rank - Fireball rank 6 counted as rank 1, Ice Armor as Frost Armor rank 1). The slot's tooltip data names
+-- the rank the button casts (what its tooltip shows); without it the game's override of that spell. Old clients: unchanged.
+local SPELL_TIP = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Spell
+local function slotSpell(slot, id)
+  if C_TooltipInfo and C_TooltipInfo.GetAction then
+    local ok, d = pcall(C_TooltipInfo.GetAction, slot)
+    local tid = ok and type(d) == "table" and d.id
+    if tid and not FLT.IsSecret(tid) and (SPELL_TIP == nil or d.type == SPELL_TIP) and tonumber(tid) then return tonumber(tid) end
+  end
+  local o
+  if C_Spell and C_Spell.GetOverrideSpell then local ok, v = pcall(C_Spell.GetOverrideSpell, id); if ok then o = v end end
+  if not o and FindSpellOverrideByID then local ok, v = pcall(FindSpellOverrideByID, id); if ok then o = v end end
+  if tonumber(o) and o ~= 0 and not FLT.IsSecret(o) then return o end
+  return id
+end
+LR._slotSpell = slotSpell -- tests
 
 -- highest known rank per spell name from the spellbook: name -> { rank =, id = }
 local function bestRanks()
@@ -124,7 +143,7 @@ function LR.Scan()
   for r = 1, #rg, 2 do for slot = rg[r], rg[r + 1] do
     local kind, id
     if slot <= 180 then kind, id = GetActionInfo(slot) else local ok, k, i = pcall(GetActionInfo, slot); if ok then kind, id = k, i end end
-    local e = kind == "spell" and not FLT.IsSecret(kind) and low(id)
+    local e = kind == "spell" and not FLT.IsSecret(kind, id) and low(slotSpell(slot, id))
     if e then e.slots[#e.slots + 1] = slot end
   end end
   local binds, SPELL = clickBindings()
@@ -148,10 +167,10 @@ local function update(e)
   for _, slot in ipairs(e.slots) do
     if ClearCursor then ClearCursor() end
     if pickup(e.newID) and (not GetCursorInfo or GetCursorInfo()) then
-      pcall(PlaceAction, slot)
+      -- counted when placing worked (6.4.1, Discord eth0s_: 12 buttons changed, "11 updated" - right after placing, the slot's
+      -- tooltip data can still name the old rank; the check that follows shows anything really left)
+      if pcall(PlaceAction, slot) then n = n + 1 end
       if ClearCursor then ClearCursor() end -- the old rank lands on the cursor: drop it
-      local _, now = GetActionInfo(slot)
-      if now == e.newID then n = n + 1 end
     end
   end
   if ClearCursor then ClearCursor() end
@@ -187,7 +206,7 @@ local function fill()
       r.keep = UI.GoldButton(r, L["Keep"], 64, 20, nil, 11); r.keep:SetPoint("RIGHT", 0, 0)
       r.keep:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:AddLine(L["Keep this rank"], 1, 0.82, 0)
-        GameTooltip:AddLine(L["For spells you use in a low rank on purpose. This rank is not reported again; Quality of Life > Spells lists the kept ranks."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["For spells you use in a low rank on purpose. This rank is not reported again; Quality of Life > Tools > Check low spell ranks lists the kept ranks."], 1, 1, 1, true)
         GameTooltip:Show()
       end)
       r.keep:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -256,10 +275,23 @@ local function createPopup()
 end
 
 -- force: show the popup even for entries shown before (button "Check now", after Keep/Update)
-function LR.Check(force)
+function LR.Check(force, list)
   if inCombat() then LR.pending = true; return end
   LR.pending = false
-  current = LR.Scan()
+  current = list or LR.Scan()
+  -- 6.4.1 (Discord nitsujyn / toristorii: "Raptor Strike rank 1 > rank 6" on every login, on many characters): right after login
+  -- the bars can still report a spell's first rank. The login check looks twice and shows only what both looks found.
+  if force == "login" and #current > 0 and C_Timer and C_Timer.After then
+    local first = {}
+    for _, e in ipairs(current) do first[key(e)] = true end
+    C_Timer.After(LOGIN_CONFIRM, function()
+      if not enabled() or inCombat() then return end
+      local both = {}
+      for _, e in ipairs(LR.Scan()) do if first[key(e)] then both[#both + 1] = e end end
+      LR.Check(nil, both)
+    end)
+    return
+  end
   if #current == 0 then
     if popup and popup:IsShown() then popup:Hide() end
     if force == "button" then msg(L["No low spell ranks on your action bars."]) end
@@ -278,12 +310,12 @@ end
 -- Timing
 -- ---------------------------------------------------------------------------
 local trainerOpen, token = false, 0
-local function later(delay)
+local function later(delay, how)
   token = token + 1
   local my = token
   if C_Timer and C_Timer.After then
-    C_Timer.After(delay, function() if my == token and enabled() and not trainerOpen then LR.Check() end end)
-  elseif enabled() and not trainerOpen then LR.Check() end
+    C_Timer.After(delay, function() if my == token and enabled() and not trainerOpen then LR.Check(how) end end)
+  elseif enabled() and not trainerOpen then LR.Check(how) end
 end
 
 local ev = CreateFrame("Frame")
@@ -303,7 +335,7 @@ local function onEvent(_, event)
     return
   end
   if not enabled() then return end
-  if event == "PLAYER_LOGIN" then later(LOGIN_DELAY)
+  if event == "PLAYER_LOGIN" then later(LOGIN_DELAY, "login")
   elseif event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_TAB" or event == "PLAYER_LEVEL_UP" then
     learned = true
     if not trainerOpen then later(LEARN_DELAY) end

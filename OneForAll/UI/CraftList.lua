@@ -1,5 +1,12 @@
 local _, FLT = ...
 local L = FLT.L or setmetatable({}, { __index = function(_, k) return k end }) -- (tests without Locales)
+-- a vendor sells it in any amount (6.5.0-beta20, user 29.11. with Kenzi's screenshot: Bruiseweed was "Vendor" in To get and left out of
+-- the Auctionator list - vendors only have a few in stock, it is an auction house item; SU.VendorLimited = data + what was seen)
+local function fromVendor(id)
+  if not (FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id]) then return false end
+  local SU = FLT.SkillUp
+  return not (SU and SU.VendorLimited and SU.VendorLimited(id))
+end
 
 -- Crafting List (5.7.3, user 24.10.): plan what to craft. Recipes go on one list for the whole account ("+ List" in
 -- the Professions recipe view); a window of its own shows the materials against what you have in your bags, your bank
@@ -93,7 +100,8 @@ local function knownBy(prof, spell)
   if x and CL.ICanCraft(prof, x.r) then return UnitName("player") end
   local all = type(OneForAllDB) == "table" and OneForAllDB.altRecipes or {}
   for key, data in pairs(all) do
-    if not FLT.IsMyChar(key) and type(data) == "table" and type(data[prof]) == "table" and data[prof][spell] then
+    if not FLT.IsMyChar(key) and type(data) == "table" and type(data[prof]) == "table" and data[prof][spell]
+      and FLT.SameWorld(key, select(2, FLT.CharOf(key, data))) then
       return FLT.CharLabel(all, key, data)
     end
   end
@@ -163,37 +171,44 @@ end
 local places = {} -- reused
 -- exactly what is in the bags incl. the reagent bag (6.2.6-beta16/17: the 60 Soul Dust were in the reagent bag, which the
 -- old bank list also counted as bank - so they counted twice)
+-- One walk through the bags per frame (6.9.0-beta4, Discord Nightxoxo: stutters while crafting with the Skill-Up guide open - a
+-- guide refresh asked for 50+ items and walked all bags for each): the counts are kept while GetTime() stands still (= this frame)
+local bagCount, bagAt = {}, nil
 function CL.InBags(id)
   if not ((C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots) then return GetItemCount and GetItemCount(id) or 0 end
-  local n = 0
-  for _, bag in ipairs(BAGS) do
-    for slot = 1, numSlots(bag) do
-      local i, k = slotItem(bag, slot)
-      if i == id then n = n + (k or 1) end
+  local now = GetTime and GetTime() or nil
+  if now == nil or now ~= bagAt then
+    bagAt = now
+    wipe(bagCount)
+    for _, bag in ipairs(BAGS) do
+      for slot = 1, numSlots(bag) do
+        local i, k = slotItem(bag, slot)
+        if i then bagCount[i] = (bagCount[i] or 0) + (k or 1) end
+      end
     end
   end
-  return n
+  return bagCount[id] or 0
 end
+CL._bagsChanged = function() bagAt = nil end -- (tests: bags changed within the same mock time)
 -- this character's bank as last seen (6.2.7-beta2, user 13.11.: Profit's shopping list should look at the bank too)
 function CL.InBank(id) local c = me(); return c and c.bank[id] or 0 end
 -- the other characters of this realm and faction that have the item: fn(inv, key, entry, bags, bank)
 local function forAlts(c, id, fn)
   local inv = db("craftInv")
-  local realm = GetRealmName and GetRealmName() or ""
   local fac = c and c.faction
   for k, o in pairs(inv) do
     local _, r = FLT.CharOf(k, o)
-    if not FLT.IsMyChar(k) and r == realm and type(o) == "table" and (not fac or not o.faction or o.faction == fac) then
+    if not FLT.IsMyChar(k) and FLT.SameWorld(k, r) and type(o) == "table" and (not fac or not o.faction or o.faction == fac) then
       local b, k2 = o.bags and o.bags[id] or 0, o.bank and o.bank[id] or 0
       if b + k2 > 0 then fn(inv, k, o, b, k2) end
     end
   end
 end
-local function stock(id, noAlts)
+local function stock(id, noAlts, noBank)
   wipe(places)
   local c = me()
   local bags = CL.InBags(id)
-  local bank = c and c.bank[id] or 0
+  local bank = not noBank and c and c.bank[id] or 0
   local total = bags + bank
   if bags > 0 then places[#places + 1] = L["Bags"] .. " " .. bags end
   if bank > 0 then places[#places + 1] = L["Bank"] .. " " .. bank end
@@ -211,17 +226,23 @@ end
 -- short - "12 in bank, 5 on Smörgi Banklshofer"; nil when only in the bags / nowhere. Callers show it only while the bags
 -- hold less than needed, so it goes away once the materials are fetched (the bank is read again while it is open).
 local ew = {} -- reused
-function CL.Elsewhere(id)
+-- noAlts / noBank (6.2.18-beta4): leave those places out (the Crafting List's switches)
+function CL.Elsewhere(id, noAlts, noBank)
   index(); wipe(ew)
   local c = me()
-  local bank = c and c.bank[id] or 0
+  local bank = not noBank and c and c.bank[id] or 0
   if bank > 0 then ew[#ew + 1] = string.format(L["%d in bank"], bank) end
-  forAlts(c, id, function(inv, k, o, b, k2) ew[#ew + 1] = string.format(L["%d on %s"], b + k2, FLT.CharLabel(inv, k, o)) end)
+  if not noAlts then forAlts(c, id, function(inv, k, o, b, k2) ew[#ew + 1] = string.format(L["%d on %s"], b + k2, FLT.CharLabel(inv, k, o)) end) end
   return #ew > 0 and table.concat(ew, ", ") or nil
 end
 -- for the Skill-Up Helper (SkillUp.lua): total of an item over bags, bank and the other characters, and the places
 -- (a table reused by the next call); noAlts (6.2.7, Discord 13.11.: "a toggle"): without the other characters
 function CL.Stock(id, noAlts) index(); local n = stock(id, noAlts); return n, places end
+
+-- 6.2.18-beta4 (user 26.11.2026 22:28: "einen schalter oben ... keine bank und keine anderen charactere"): the Crafting List's
+-- two switches "Without bank" / "Without other characters" - OneForAllDB.craftNoBank / craftNoAlts, off = counted as before
+local function noBank() return type(OneForAllDB) == "table" and OneForAllDB.craftNoBank == true end
+local function noAlts() return type(OneForAllDB) == "table" and OneForAllDB.craftNoAlts == true end
 
 -- Materials -------------------------------------------------------------------------
 -- rows: { id, need, have, depth, maker = {r, prof}, who, craft = n (crafted), miss = n (to get), mode }
@@ -231,7 +252,7 @@ local function compute()
   wipe(rows); wipe(shop)
   local pool = {}
   local function take(id, need)
-    if pool[id] == nil then pool[id] = stock(id) end
+    if pool[id] == nil then pool[id] = stock(id, noAlts(), noBank()) end
     local use = math.min(pool[id], need); pool[id] = pool[id] - use
     return use
   end
@@ -251,7 +272,7 @@ local function compute()
       row.maker, row.who = maker, who
       -- transmutes are never ticked by themselves (user 24.10.: Essence of Water -> Earth -> Fire chains)
       local transmute = isTransmute(maker)
-      row.default = (who and not transmute) and "craft" or "buy"
+      row.default = (who and not transmute and not (FLT.SkillUp and FLT.SkillUp.SKINNED and FLT.SkillUp.SKINNED[id])) and "craft" or "buy"
       row.mode = mode[id] or row.default
     end
     if miss > 0 and maker and row.mode == "craft" and depth < 6 and not path[id] then
@@ -370,7 +391,8 @@ local function rowTooltip(self)
     if r.maker then
       GameTooltip:AddLine(r.who and string.format(L["Can be crafted by %s (%s)"], r.who, L[r.maker.prof]) or string.format(L["Crafted with %s - none of your characters knows the recipe"], L[r.maker.prof]), 0.6, 0.85, 1, true)
     end
-    if FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[r.id] then GameTooltip:AddLine(L["Sold by vendors"], 0.45, 1, 0.45) end
+    if fromVendor(r.id) then GameTooltip:AddLine(L["Sold by vendors"], 0.45, 1, 0.45)
+    elseif FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[r.id] then GameTooltip:AddLine(L["Vendors have only a few in stock - better at the auction house"], 0.8, 0.8, 0.8, true) end
   end
   GameTooltip:Show()
 end
@@ -474,7 +496,11 @@ end
 
 refresh = function()
   if not (frame and frame:IsShown()) then return end
-  if frame.atr then frame.atr:SetShown(FLT.SkillUp and FLT.SkillUp.HasAuctionator and FLT.SkillUp.HasAuctionator() or false) end
+  if frame.atr then
+    local tgt = FLT.SkillUp and FLT.SkillUp.ShoppingTarget and FLT.SkillUp.ShoppingTarget() -- 6.4.0: Auctionator or TSM
+    frame.atr:SetShown(tgt and true or false)
+    if tgt then frame.atr:SetLabel(tgt == "tsm" and L["Copy for TSM"] or L["Send to Auctionator"]) end
+  end
   compute()
   for i = 1, used do pool[i]:Hide() end
   used = 0
@@ -500,10 +526,15 @@ refresh = function()
       b.name:SetPoint("RIGHT", b.craftBtn, "LEFT", -4, 0)
     end
     b.data = r and r.i and { id = r.i } or nil
-    b.count:SetText(e.n); b.count:Show(); b.minus:Show(); b.plus:Show(); b.del:Show()
+    b.count:SetText(math.ceil(e.n / (r and r.c or 1))); b.count:Show() -- crafts (the same as items unless a craft makes several)
+    -- (6.9.0-beta22, Discord lorcan / packleaders 04.12.: "stopped showing +/- buttons" - these three had slipped behind the comment above)
+    b.minus:Show(); b.plus:Show(); b.del:Show()
     b.ok:SetShown(next(shop) == nil) -- everything for the list is there
-    b.minus:SetScript("OnClick", function() if e.n > 1 then e.n = e.n - 1; changed() end end)
-    b.plus:SetScript("OnClick", function() e.n = e.n + 1; changed() end)
+    -- one craft per click (6.8.0-beta17, Discord razator 02.12.: 21 Mithril Gyro-Shot planned = 21 shots = one craft - the list
+    -- counts items, a craft of ammunition makes 200)
+    local per = r and r.c or 1
+    b.minus:SetScript("OnClick", function() if e.n > per then e.n = e.n - per; changed() end end)
+    b.plus:SetScript("OnClick", function() e.n = e.n + per; changed() end)
     b.del:SetScript("OnClick", function() for j, x in ipairs(l) do if x == e then table.remove(l, j); break end end changed() end)
   end
   -- materials (tree)
@@ -520,7 +551,7 @@ refresh = function()
       b.craftBtn:ClearAllPoints(); b.craftBtn:SetPoint("RIGHT", b.c2, "LEFT", -2, 0); b.craftBtn:SetLabel(L["Craft"]); b.craftBtn:SetWidth(46); b.craftBtn:Show()
       b.craftBtn.target = { prof = row.maker.prof, r = row.maker.r, n = math.ceil(row.craft / (row.maker.r.c or 1)) }
     end
-    local where = CL.InBags(row.id) < row.need and CL.Elsewhere(row.id) -- 6.2.7-beta4: "(12 in bank)"
+    local where = CL.InBags(row.id) < row.need and CL.Elsewhere(row.id, noAlts(), noBank()) -- 6.2.7-beta4: "(12 in bank)"
     if where then
       b.tag:SetText("|cffffd060(" .. where .. ")|r"); b.tag:ClearAllPoints()
       local anchor = (row.craft and b.craftBtn:IsShown() and b.craftBtn) or (row.craft and b.c2) or b.c3
@@ -559,7 +590,7 @@ refresh = function()
     local m = CL.MerchantSells and CL.MerchantSells(id)
     if m then
       b.buyBtn.id = id; b.buyBtn.cost = CL.MerchantCost(m, shop[id]); b.buyBtn:Enable(); b.buyBtn:Show()
-    elseif FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id] then
+    elseif fromVendor(id) then
       local vs = FLT.VENDOR_REAGENTS[id]
       local anchor = b.c3
       if type(vs) == "table" and #vs > 0 then b.mapBtn.id = id; b.mapBtn:Show(); anchor = b.mapBtn end
@@ -591,24 +622,26 @@ end
 -- fehlenden materialien an auctionator senden kann als einkaufsliste"); what a vendor sells is left out
 local function sendToAuctionator()
   local SU = FLT.SkillUp
-  if not (SU and SU.SendToAuctionator) then return end
+  if not (SU and SU.SendShopping) then return end
   local items = {}
   compute()
   for id, n in pairs(shop) do
-    if n > 0 and not (FLT.VENDOR_REAGENTS and FLT.VENDOR_REAGENTS[id]) then items[#items + 1] = { id = id, n = n } end
+    if n > 0 and not fromVendor(id) then items[#items + 1] = { id = id, n = n } end
   end
   table.sort(items, function(a, b) return a.id < b.id end)
-  local function msg(ok, missing)
+  local function msg(ok, missing, kind)
     if not FLT.Msg then return end
     if #items == 0 then FLT.Msg(L["Nothing to buy at the auction house."]); return end
-    FLT.Msg(ok and L["Shopping list \"OneForAll Crafting List\" is in Auctionator (Shopping tab)."] or L["Auctionator did not take the list (open the auction house once, then try again)."])
+    if kind == "tsm" then if not ok then FLT.Msg(L["The TSM search could not be made yet (item data still loading) - try again."]) end
+    else FLT.Msg(ok and L["Shopping list \"OneForAll Crafting List\" is in Auctionator (Shopping tab)."] or L["Auctionator did not take the list (open the auction house once, then try again)."]) end
     if ok and missing > 0 then FLT.Msg(string.format(L["%d materials could not be added yet (item data still loading) - send the list again."], missing)) end
   end
-  if #items > 0 then SU.SendToAuctionator({ ah = items }, "OneForAll Crafting List", msg) else msg(false, 0) end
+  if #items > 0 then SU.SendShopping({ ah = items }, "OneForAll Crafting List", msg) else msg(false, 0) end
 end
 
 local function create()
   frame = CreateFrame("Frame", "OneForAllCraftList", UIParent)
+  if FLT.SkillUp and FLT.SkillUp.OnSourceChange then FLT.SkillUp.OnSourceChange(function() if refresh then refresh() end end) end -- 6.4.0
   -- above the OneForAll window (DIALOG), so it cannot disappear behind it (user 24.10.)
   local h = OneForAllDB and tonumber(OneForAllDB.craftListH)
   frame:SetSize(W, h or 360); frame:SetFrameStrata("FULLSCREEN"); frame:SetClampedToScreen(true)
@@ -626,8 +659,27 @@ local function create()
   local close = UI.CloseButton(frame); close:SetPoint("TOPRIGHT", -12, -12) -- the only way to close it (user 24.10.)
   local title = FLT.NewFS(frame, nil, "OVERLAY", "GameFontNormal"); title:SetPoint("TOPLEFT", 18, -15)
   title:SetText(L["Crafting List"]); title:SetTextColor(FLT.TextC(unpack(GOLD)))
+  -- the two switches under the title (6.2.18-beta4): what counts as "have"
+  local prev
+  for _, sw in ipairs({ { "craftNoBank", L["Without bank"], L["Only your bags and other characters count; what lies in your bank is listed as missing."] },
+                        { "craftNoAlts", L["Without other characters"], L["Only your bags and bank count; what your other characters have is listed as missing."] } }) do
+    local cb = FLT.SkinBlizz(CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")); cb:SetSize(22, 22)
+    if prev then cb:SetPoint("LEFT", prev, "RIGHT", 12, 0) else cb:SetPoint("TOPLEFT", 14, -32) end
+    local fs = FLT.NewFS(frame, nil, "OVERLAY", "GameFontHighlightSmall"); fs:SetPoint("LEFT", cb, "RIGHT", 1, 0); fs:SetText(sw[2])
+    cb:SetChecked(type(OneForAllDB) == "table" and OneForAllDB[sw[1]] == true)
+    cb:SetScript("OnClick", function(self)
+      if type(OneForAllDB) == "table" then OneForAllDB[sw[1]] = self:GetChecked() and true or nil end
+      changed()
+    end)
+    cb:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:AddLine(sw[2], GOLD[1], GOLD[2], GOLD[3])
+      GameTooltip:AddLine(sw[3], 1, 1, 1, true); GameTooltip:Show()
+    end)
+    cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    prev = fs
+  end
   sf = FLT.SkinBlizz(CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate"))
-  sf:SetPoint("TOPLEFT", 8, -34); sf:SetPoint("BOTTOMRIGHT", -30, 36)
+  sf:SetPoint("TOPLEFT", 8, -56); sf:SetPoint("BOTTOMRIGHT", -30, 36)
   child = CreateFrame("Frame", nil, sf); child:SetSize(W - 38, 10); sf:SetScrollChild(child)
   if UI.PlaceScrollBar then UI.PlaceScrollBar(sf) end
   emptyText = FLT.NewFS(frame, nil, "OVERLAY", "GameFontDisable"); emptyText:SetPoint("TOP", 0, -80); emptyText:SetWidth(W - 60)
@@ -640,8 +692,14 @@ local function create()
   frame.atr = UI.GoldButton(frame, L["Send to Auctionator"], 150, 20, nil, 11); frame.atr:SetPoint("LEFT", frame.clear, "RIGHT", 8, 0)
   frame.atr:SetScript("OnClick", sendToAuctionator)
   frame.atr:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Send to Auctionator"], GOLD[1], GOLD[2], GOLD[3])
-    GameTooltip:AddLine(L["Puts the missing materials into Auctionator as the shopping list \"OneForAll Crafting List\". Materials a vendor sells are left out."], 1, 1, 1, true)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    if FLT.SkillUp and FLT.SkillUp.ShoppingTarget and FLT.SkillUp.ShoppingTarget() == "tsm" then
+      GameTooltip:SetText(L["Copy for TSM"], GOLD[1], GOLD[2], GOLD[3])
+      GameTooltip:AddLine(L["Shows the list as one search with the amounts, to copy into TSM's Browse tab. Materials a vendor sells are left out."], 1, 1, 1, true)
+    else
+      GameTooltip:SetText(L["Send to Auctionator"], GOLD[1], GOLD[2], GOLD[3])
+      GameTooltip:AddLine(L["Puts the missing materials into Auctionator as the shopping list \"OneForAll Crafting List\". Materials a vendor sells are left out."], 1, 1, 1, true)
+    end
     GameTooltip:Show()
   end)
   frame.atr:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -869,6 +927,8 @@ function CL.CraftOverlay(frame, name)
   local hover
   -- the small button grows with its text ("Craft now" ran over its edge, user 05.11.), the secure one follows it
   secureCraft(ov, function() if ov.t then return ov.t.prof, ov.t.r, ov.t.n end end, function(t)
+    -- (ov.onCraft: told when a craft was started with this button - the Skill-Up guide watches its step, 6.10.0-beta12)
+    if t == L["Craft"] and ov.onCraft and ov.t then ov.onCraft(ov.t) end
     local fake = ov.fake
     if not fake then return end
     fake:SetLabel(t == L["Craft"] and (fake.label0 or t) or t)
@@ -895,7 +955,7 @@ function CL.CraftOverlay(frame, name)
     ov.t, ov.fake = fake.target, fake
     ov:Show()
   end
-  return hover
+  return hover, ov
 end
 
 function CL.RecipeBar(parent)
@@ -916,7 +976,7 @@ function CL.RecipeBar(parent)
     local r, prof, cnt = cur.r, cur.prof, n()
     amount:ClearFocus()
     CL.AddAsk(function()
-      CL.Add(prof, r.s, cnt)
+      CL.Add(prof, r.s, cnt * (r.c or 1)) -- the amount is crafts (like the Craft button), the list counts items
       if cur and cur.r == r then onList:SetText(string.format(L["%d on the list"], CL.Count(r.s))) end
       CL.Show()
       if bar.onChange then bar.onChange() end -- the recipe view makes room for the "on the list" line
@@ -1052,6 +1112,7 @@ function CL.BuyFromMerchant(id, need) -- need: how many (Skill-Up guide); else w
   local buy = BuyMerchantItem or (type(C_MerchantFrame) == "table" and C_MerchantFrame.BuyItem) or nil
   if not (m and need and need > 0 and buy) then return end
   local n = buys(m, need)
+  if FLT.QoL and FLT.QoL.BuyItems then FLT.QoL.BuyItems(m.i, id, math.min(need, n * m.per), m.per); return end -- (the client's unit, 6.5.0-beta13)
   if m.per > 1 then
     for _ = 1, n do buy(m.i, 1) end -- packs: one pack per call
   else
@@ -1064,6 +1125,7 @@ for _, e in ipairs({ "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE" }) do
 for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do pcall(ev.RegisterEvent, ev, e) end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", "player") end
 ev:SetScript("OnEvent", function(_, event, _, _, spell)
+  if event == "BAG_UPDATE_DELAYED" then CL._bagsChanged() end -- (the per-frame bag counts)
   if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" or event == "MERCHANT_CLOSED" then
     if event == "MERCHANT_UPDATE" and not merchantOpen then return end
     merchantOpen = event ~= "MERCHANT_CLOSED"

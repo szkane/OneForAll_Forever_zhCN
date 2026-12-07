@@ -1,4 +1,6 @@
 local _, FLT = ...
+-- a readable text from the game or nil (FLT.Str in Core.lua; the same here for the mock tests, no extra local)
+FLT.Str = FLT.Str or function(v) if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) then return nil end return v end
 
 -- Quality of Life: small automations and tooltip additions. Every feature has
 -- its own switch in the Quality of Life tab. The default (on/off) is decided by
@@ -13,7 +15,8 @@ local function N(s) return s end -- marks an English text translated where it is
 FLT.QoL = QoL
 
 local DEFAULTS = {
-  lootFeedQuality = 1, lootFeedMoney = true,
+  lootFeedQuality = 1, lootFeedMoney = true, lootFeedScale = 100,
+  lootFeedSkillWeapon = true, lootFeedSkillProf = true, -- skill-ups in the loot feed (6.2.17-beta29): on (user 25.11.: "standard an")
   inviteMode = "friendsguild", keywordMode = "friendsguild", keyword = "inv", duelMode = "friendsguild",
   durabilityPct = 20, mmDir = "auto", logoColor = "teal", -- logo color: turquoise by default (user 27.10.)
   logoSize = 100, -- size of the minimap / collector button in % (6.2.11, user 17.11.; 100 = as before)
@@ -22,6 +25,13 @@ local DEFAULTS = {
   tipMousePos = "BOTTOMRIGHT", -- Tooltip at the mouse: off, bottom right preselected (user 13.11.; the list showed "Top left" before)
   mapLandmarks = true, lmDungeons = true, lmFlight = true, lmTransport = true, lmTransitions = true, -- transitions: on like all landmarks (user 01.11.) -- Map Landmarks: on with all parts (user 16.10.)
   gearValue = true, -- Gear Planner Value in item tooltips: on (user 16.10.)
+  bisTip = true, -- the BiS lists in item tooltips (6.7.0-beta24): on (user 01.12.2026: "standardmaessig eingeschaltet")
+  bisTipList = "preraid", -- which BiS list the tooltips show (6.7.0-beta27, user 01.12.: "Standard liste Pre-Raid")
+  miniDungeonMap = true, -- M in a dungeon opens only the map in a small window (6.4.0-beta10; on by default, user 28.11.2026 14:51)
+  dungeonPath = false, -- the way through the dungeon on the dungeon maps (6.6.0-beta5; off by default since beta9, user 30.11.2026 17:07: "wir lassen
+  -- die routen erstmal standardmaessig aus")
+  ahSource = "auto", -- auction prices from Auctionator or TSM (6.4.0-beta1): "auto" = the fresher one (user 27.11.)
+  bagsAH = true, -- full bags helper values by auction price when higher (6.5.0; on by default, user 29.11.2026 22:50)
   ahScan = true, -- "Cheap Upgrade Scan" button in the auction house (6.2.13-beta19): on (user 21.11.)
   runTracker = true, -- dungeon tracker (6.2.14): on (user 23.11.: "ja an")
   gvMode = "overall", -- which % the Gear Value line shows (6.2.13): the whole gear's, as before (user 20.11.)
@@ -50,11 +60,17 @@ local DEFAULTS = {
   mapQuestGivers = true, mapQuestTurnins = true, -- "!" and "?" each on their own: both on (user 07.11.)
   guildGames = false, -- Guild Games (6.2.12-beta4, user 14.11.: "standard aus")
   guildMap = true, -- guild members on the map, sends and shows (MapGuild.lua, 6.2.2): on (user 09.11.)
+  questShiftOnly = false, -- quests are accepted / turned in only while Shift is held (6.9.0-beta7; off)
+  profCdAlert = true, craftTimeLeft = true, -- on (user 04.12.2026 21:49: "an" for both)
+  mapFade = false, mapFadeAlpha = 50, -- 6.9.0-beta7, off (no decision)
+  deMats = false, nodeSkillTip = true --[[ user 04.12.2026 22:18: "ja" ]], flightRemind = true, lmFlightCont = true, --[[ both on: user 05.12.2026, release questions of 6.9.0 ]] dockTimer = true --[[ user 05.12.2026: "standardmaessig AN" ]], -- 6.9.0-beta9, off (no decision yet)
   mapFogAlpha = 100, -- how visible the unexplored parts are, 0-100 %; 100 (user 01.11.)
   mapBooks = true, -- Library Books on the world map: on (user 23.10.)
   mapButton = true, -- OneForAll button on the world map: on (user 01.11.)
   petAlertLower = false, -- pet ability alert also for missing lower ranks: off (user 17.11.)
   questMarkPos = "right", -- quest marks on nameplates: the switch is off, the mark right of the bar (user 01.11.)
+  tipMouseNoCombat = false, tipMouseNoFade = false, -- Tooltip at the mouse: "Not in combat" / "Don't fade" both off (user 03.12.)
+  questMarkOwn = false, -- quest marks: only my own objectives in a group (6.8.0-beta18, user 03.12.: "einen schalter"); off = party members' too, as before
   chatHistory = true, -- last sent messages with arrow up / down: on (user 31.10.)
   chatHide = true, chatAutoHide = 0, -- hide chat button: on, "Hide chat after": Never (user 27.10., 6.0.0)
 }
@@ -76,12 +92,23 @@ end
 QoL.Migrate = migrate
 
 QoL.DEFAULTS = DEFAULTS -- read by the profile import (types)
+-- Skyborne map pins (6.4.1, Discord starlynk: "showing for all races" - the settings are shared by all characters, so switching
+-- them on with a Skyborne turned them on for every race): Skyborne characters and the other races keep their own setting.
+function QoL.IsSkyborne()
+  if QoL._sky == nil and UnitRace then
+    local _, r = UnitRace("player")
+    if r then QoL._sky = r == "Skyborne" end
+  end
+  return QoL._sky or false
+end
 function QoL.Get(key)
+  if key == "lmSkyborne" and not QoL.IsSkyborne() then key = "lmSkyborneOther" end
   local d = db()
   local v = d and d[key]
   if v == nil then v = DEFAULTS[key] end
   -- Skyborne map pins: on by default for Skyborne characters, off for the other races (user 30.10.)
-  if v == nil and key == "lmSkyborne" then v = UnitRace and select(2, UnitRace("player")) == "Skyborne" or false end
+  if v == nil and key == "lmSkyborne" then v = true end
+  if v == nil and key == "lmSkyborneOther" then v = false end
   -- all ammo on the quiver: on by default for hunters, off for the other classes (user 09.11.)
   if v == nil and key == "quiverAmmo" then v = UnitClass and select(2, UnitClass("player")) == "HUNTER" or false end
   return v
@@ -93,7 +120,8 @@ local listeners = {}
 function QoL.Set(key, value)
   local d = db()
   if not d then return end
-  d[key] = value
+  d[(key == "lmSkyborne" and not QoL.IsSkyborne()) and "lmSkyborneOther" or key] = value
+  if QoL._watch then QoL._watch(key, value) end -- (the public API's OnOptionChanged, UI/Plugins.lua; set only while a plugin watches)
   if not listeners[key] then return end
   if InCombatLockdown and InCombatLockdown() then QoL._waiting = QoL._waiting or {}; QoL._waiting[key] = true; return end
   listeners[key](value)
@@ -102,7 +130,7 @@ function QoL.ApplyWaiting()
   local w, d = QoL._waiting, db()
   QoL._waiting = nil
   if not (w and d) then return end
-  for key in pairs(w) do if listeners[key] then listeners[key](d[key]) end end
+  for key in pairs(w) do if listeners[key] then listeners[key](QoL.Get(key)) end end
 end
 local function on(key, fn) listeners[key] = fn end
 QoL.On = on
@@ -111,6 +139,7 @@ QoL.LOGO_COLORS = { { key = "red", label = N"Red" }, { key = "blue", label = N"B
   { key = "bronze", label = N"Bronze" }, { key = "black", label = N"Black" } }
 QoL.CHAT_HIDE_OPTIONS = { { key = 0, label = N"Never" }, { key = 10, label = N"10 seconds" }, { key = 20, label = N"20 seconds" },
   { key = 30, label = N"30 seconds" }, { key = 60, label = N"1 minute" } }
+QoL.MM_CLOSE_OPTIONS = { { key = 0, label = N"Never" }, { key = 5, label = N"5 seconds" }, { key = 10, label = N"10 seconds" }, { key = 15, label = N"15 seconds" } }
 QoL.MM_DIR_OPTIONS = { { key = "auto", label = N"Automatic" }, { key = "top", label = N"Top" }, { key = "bottom", label = N"Bottom" },
   { key = "left", label = N"Left" }, { key = "right", label = N"Right" } }
 -- the click that puts a bag item on the junk list (6.2.12-beta3, user 18.11.: some addons use Alt + right-click themselves).
@@ -120,6 +149,12 @@ QoL.JUNK_KEY_OPTIONS = { { key = "alt-right", label = N"Alt + right-click" }, { 
   { key = "shift-alt-right", label = N"Shift + Alt + right-click" } }
 -- Gear Value in tooltips: which % it shows (6.2.13, user 20.11.: drop-down "item<>item, overall, both"; default "Overall" =
 -- as players had it): % of the replaced item, % of the whole gear, or both ("65% (overall 6%)")
+-- auction prices (6.4.0-beta1, user 27.11.: "ein Schalter in QOL Auto/TSM/Auctionator"), see SkillUp.lua SU.AHPriceSrc
+-- the BiS list the item tooltips show (6.7.0-beta27, user 01.12.: "ein drop down, wo momentan nur die pre-raid liste drin ist. spaeter kommt
+-- ja noch mehr"); a key of Data/BisLists.lua's lists
+QoL.BIS_TIP_LISTS = { { key = "preraid", label = N"Pre Raid" } }
+QoL.AH_SOURCE_OPTIONS = { { key = "auto", label = N"Auto (the fresher price)" }, { key = "tsm", label = "TSM" },
+  { key = "auctionator", label = "Auctionator" } }
 QoL.GV_MODE_OPTIONS = { { key = "overall", label = N"Whole gear" }, { key = "item", label = N"Item against item" },
   { key = "both", label = N"Both" } }
 QoL.JUNK_KEYS = { ["alt-right"] = { alt = true, b = "RightButton" }, ["ctrl-right"] = { ctrl = true, b = "RightButton" },
@@ -133,6 +168,12 @@ end
 
 local function msg(text) if FLT.Msg then FLT.Msg(text) end end
 local function paused() return IsShiftKeyDown and IsShiftKeyDown() end
+-- quests: with "Only while holding Shift" (questShiftOnly, 6.9.0-beta7, Discord appleberries, 5 votes) it is the other way round
+function QoL.QuestPaused() -- (a field: this file is at the 200 locals limit)
+  local shift = IsShiftKeyDown and IsShiftKeyDown() and true or false
+  if QoL.Get("questShiftOnly") then return not shift end
+  return shift
+end
 local COIN = {
   g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
   s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
@@ -282,6 +323,192 @@ local function junkList()
   OneForAllCharDB.junkList = OneForAllCharDB.junkList or {}
   return OneForAllCharDB.junkList
 end
+-- Restock at merchants (6.5.0, Discord .sacco / joncold: "set a target quantity per character ... buys only what's missing",
+-- "auto buy arrows/ammo"): this character's list { [item ID] = how many to keep }; at a merchant that sells one of them for
+-- money, the missing amount is bought (never more than you can pay). Fields, not locals: this file is at the locals limit.
+-- how many of an item are in the bags: the Forever client has only C_Item.GetItemCount (beta15, user 29.11.: "Restocked: 0 of 20x
+-- Sweet Nectar" - GetItemCount is missing, every count was 0, so Restock always bought the full amount and never saw what came)
+function QoL.Count(id, bank)
+  local f = GetItemCount or (C_Item and C_Item.GetItemCount)
+  return f and tonumber(f(id, bank)) or 0
+end
+function QoL.RestockList()
+  if type(OneForAllCharDB) ~= "table" then return {} end
+  OneForAllCharDB.restock = OneForAllCharDB.restock or {}
+  return OneForAllCharDB.restock
+end
+function QoL.GetRestockItems()
+  local out = {}
+  for id in pairs(QoL.RestockList()) do if tonumber(id) then out[#out + 1] = tonumber(id) end end
+  table.sort(out)
+  return out
+end
+-- the amount to keep = what you carry now; changed in the list (an item on the cursor is not counted by GetItemCount in
+-- every client - beta5, user 29.11.: Sharp Arrow x1 with 200 in the bags - so the bags are counted as well, the higher wins)
+function QoL.AddRestock(id)
+  id = tonumber(id); if not id then return end
+  local have = QoL.Count(id)
+  local n = 0
+  for bag = 0, NUM_BAGS do
+    for slot = 1, numSlots(bag) do
+      local link, count = itemInfo(bag, slot)
+      if link and tonumber(link:match("item:(%d+)")) == id then n = n + (count or 1) end
+    end
+  end
+  local list = QoL.RestockList()
+  if not list[id] then list[id] = math.max(1, have, n) end
+end
+function QoL.RemoveRestock(id) QoL.RestockList()[id] = nil end
+function QoL.ClearRestock() if type(OneForAllCharDB) == "table" then OneForAllCharDB.restock = {} end end
+-- one merchant item: name, price, items per purchase, stock left (-1 = any), purchasable, extended cost. The modern client
+-- has C_MerchantFrame.GetItemInfo (a table) and no GetMerchantItemInfo (beta7, user 29.11.: 2000 Sharp Arrows wanted, 1800
+-- carried - nothing bought: Restock stopped at the missing GetMerchantItemInfo; CraftList.lua merchantInfo knew it)
+function QoL.MerchantInfo(i)
+  local CM = type(C_MerchantFrame) == "table" and C_MerchantFrame
+  if CM and CM.GetItemInfo then
+    local ok, t = pcall(CM.GetItemInfo, i)
+    if ok and type(t) == "table" then return t.name, t.price, t.stackCount, t.numAvailable, t.isPurchasable, t.hasExtendedCost end
+  end
+  if GetMerchantItemInfo then
+    local name, _, price, per, left, purchasable, _, extended = GetMerchantItemInfo(i)
+    return name, price, per, left, purchasable, extended
+  end
+end
+function QoL.MerchantNum()
+  return (GetMerchantNumItems and GetMerchantNumItems()) or (type(C_MerchantFrame) == "table" and C_MerchantFrame.GetNumItems and C_MerchantFrame.GetNumItems()) or 0
+end
+function QoL.MerchantItemID(i)
+  local id = GetMerchantItemID and GetMerchantItemID(i)
+  if not id and GetMerchantItemLink then local l = FLT.Str((GetMerchantItemLink(i))); id = l and tonumber(l:match("item:(%d+)")) end
+  return id
+end
+-- buys "items" of an item at merchant slot i, then done(got). How the Forever client counts BuyMerchantItem's quantity was not clear
+-- (beta12: 2 x 200 gave 2000 arrows, beta13: 1 gave 1 and the next calls nothing); Restock Buddy (All Rights Reserved, only read
+-- for how the game behaves, user 29.11.) asks for the ITEM count in ONE call per batch, at most GetMerchantItemMaxStack(i), and
+-- waits for the bags before the next batch. So: one call, then the bags are watched until the count stands still; the next batch
+-- only for what is still missing (at most 10). More than asked: stop at once. The old client (no C_MerchantFrame) counts purchases.
+function QoL.BuyItems(i, id, items, per, done, batch)
+  done = done or function() end
+  local buy = BuyMerchantItem or (type(C_MerchantFrame) == "table" and C_MerchantFrame.BuyItem) or nil
+  if not buy or not id or (items or 0) <= 0 then done(0); return end
+  per = math.max(1, per or 1)
+  local cap = tonumber(GetMerchantItemMaxStack and GetMerchantItemMaxStack(i))
+  if not (type(C_MerchantFrame) == "table" and C_MerchantFrame.GetItemInfo) then
+    local purchases, max = math.ceil(items / per), cap or 20
+    if per == 1 then
+      local left = purchases
+      while left > 0 do local n = math.min(left, math.max(1, max)); buy(i, n); left = left - n end
+    else for _ = 1, purchases do buy(i, 1) end end
+    done(items); return
+  end
+  -- 6.8.0-beta8 (user 02.12. 23:13: "1 of 801x" - a bundle came as 1 + 199 with the 199 late, the next bundle went wrong): what was
+  -- ORDERED is counted, not only what is in the bags yet. A new bundle is bought only when everything ordered has arrived; parts still
+  -- on their way are waited for (the count standing still for 2 s, twice); what never comes counts as refused and is ordered again
+  -- (at most twice in a row without anything arriving). More than ordered arriving (a merchant counting in bundles, beta12: 2 x 200 gave
+  -- 2000) counts as ordered, so it never buys past what is missing. At most 10 bundles.
+  local start = QoL.Count(id)
+  local ordered, n, fails, waited, atBuy = 0, 0, 0, false, -1
+  local function got() return QoL.Count(id) - start end
+  local step
+  local function wait(target, cb)
+    if got() >= target or not (C_Timer and C_Timer.NewTicker) then cb(); return end
+    local last, still = got(), 0
+    C_Timer.NewTicker(0.2, function(t)
+      local g = got()
+      if g ~= last then last, still = g, 0 else still = still + 1 end
+      if g >= target or still >= 10 or not QoL._merchantOpen then t:Cancel(); cb() end
+    end, 40)
+  end
+  step = function()
+    local g = got()
+    if g > ordered then ordered = g end
+    if g >= items or not QoL._merchantOpen then done(g); return end
+    if ordered > g then -- parts still on their way
+      if not waited then waited = true; wait(ordered, step); return end
+      waited = false
+      if g == atBuy then fails = fails + 1 else fails = 0 end
+      ordered = g -- did not come: refused
+      if fails > 2 then done(g); return end
+    end
+    atBuy = g
+    if n >= 10 then done(g); return end
+    n = n + 1
+    local qty = items - ordered
+    if cap and cap > 0 then qty = math.min(qty, cap) end
+    buy(i, qty)
+    ordered = ordered + qty
+    waited = false
+    wait(ordered, step)
+  end
+  step()
+end
+function QoL.Restock(retry)
+  local buy = BuyMerchantItem or (type(C_MerchantFrame) == "table" and C_MerchantFrame.BuyItem) or nil
+  if not QoL.Get("restock") or not buy then return end
+  -- (runs after Sell junk: closed in between? Not MerchantFrame:IsShown() - at MERCHANT_SHOW the game's window is not shown yet,
+  -- beta13, user 29.11.: "jetzt kauft er gar keine pfeile mehr")
+  if not QoL._merchantOpen then return end
+  if IsShiftKeyDown and IsShiftKeyDown() then return end -- Shift at the merchant skips, as for Sell junk
+  local list = QoL.RestockList()
+  if not next(list) then return end
+  local num = QoL.MerchantNum()
+  if num == 0 then -- the merchant's goods may come a moment after MERCHANT_SHOW: one more look
+    if not retry and C_Timer and C_Timer.After then C_Timer.After(0.5, function() if QoL._merchantOpen then pcall(QoL.Restock, true) end end) end
+    return
+  end
+  -- the same item can exist under two item IDs (beta15, user 29.11.: 20 Sweet Nectar wanted, 17 carried, 20 bought - the merchant's
+  -- nectar is another ID than the one in the bags, they did not even stack): the list and the bags are matched by name as well
+  local byName, inBags = {}, {}
+  local nameOf = (C_Item and C_Item.GetItemNameByID) or function(x) return GetItemInfo and (GetItemInfo(x)) end
+  for lid, n in pairs(list) do local nm = nameOf(lid); if nm then byName[nm] = n end end
+  for bag = 0, NUM_BAGS do
+    for slot = 1, numSlots(bag) do
+      local link, count = itemInfo(bag, slot)
+      local nm = link and link:match("%[(.-)%]")
+      if nm then inBags[nm] = (inBags[nm] or 0) + (count or 1) end
+    end
+  end
+  local cash = GetMoney and GetMoney() or 0
+  local queue, done = {}, {}
+  if type(OneForAllDB) == "table" then OneForAllDB.merchantUnit = nil end -- (beta13's measured units: no longer used)
+  for i = 1, num do
+    local id = QoL.MerchantItemID(i)
+    local name, price, per, avail, purchasable, extended
+    local want = id and list[id]
+    if id and not want then name = QoL.MerchantInfo(i); want = name and byName[name] end
+    if want then
+      name, price, per, avail, purchasable, extended = QoL.MerchantInfo(i)
+      local have = math.max(QoL.Count(id), name and inBags[name] or 0)
+      local need = want - have
+      per = math.max(1, tonumber(per) or 1)
+      if need > 0 and not extended and purchasable ~= false and tonumber(price) and price > 0 then
+        local each = price / per -- copper per item
+        local items = math.min(need, math.floor(cash / each))
+        if tonumber(avail) and avail >= 0 then items = math.min(items, avail * per) end
+        if items > 0 then
+          cash = cash - items * each
+          queue[#queue + 1] = { i = i, id = id, items = items, per = per, name = name or "?", each = each }
+        end
+      end
+    end
+  end
+  -- one item after the other (the first purchase of an item waits for its unit)
+  local k = 0
+  local function nextOne()
+    k = k + 1
+    local e = queue[k]
+    if e then
+      QoL.BuyItems(e.i, e.id, e.items, e.per, function(got)
+        got = got or 0
+        -- what arrived; "x of y" when the merchant gave another amount than asked (so a player can tell us)
+        local n = got == e.items and tostring(got) or string.format(L["%d of %d"], got, e.items)
+        done[#done + 1] = string.format("%sx %s (%s)", n, e.name, money(math.min(got, e.items) * e.each))
+        nextOne()
+      end)
+    elseif #done > 0 then msg(L["Restocked:"] .. " " .. table.concat(done, ", ")) end
+  end
+  nextOne()
+end
 function QoL.IsJunk(id) return id and junkList()[id] and true or false end
 function QoL.GetJunkItems()
   local out = {}
@@ -349,8 +576,11 @@ function QoL.ToggleJunk(link)
 end
 
 local sellTicker
-local function sellJunk()
-  if not QoL.Get("sellJunk") or paused() then return end
+-- after(): what comes next once the junk is sold (beta12, user 29.11.: "besser waere erst allen trash verkaufen und dann restocken" -
+-- buying while the junk was sold one by one left junk behind)
+local function sellJunk(after)
+  local function nextStep() if after then local f = after; after = nil; pcall(f) end end
+  if not QoL.Get("sellJunk") or paused() then nextStep(); return end
   if sellTicker then sellTicker:Cancel(); sellTicker = nil end
   local list, total = {}, 0
   -- 6.2.13 (Discord seekay1): the reagent bag too (bag 5 = NUM_TOTAL_EQUIPPED_BAG_SLOTS; the other bag loops stay 0-4)
@@ -364,11 +594,13 @@ local function sellJunk()
       end
     end
   end
-  if #list == 0 or not (C_Timer and C_Timer.NewTicker) then return end
+  if #list == 0 or not (C_Timer and C_Timer.NewTicker) then nextStep(); return end
   local i, sold, gold = 0, 0, 0
   local function stop()
     if sellTicker then sellTicker:Cancel(); sellTicker = nil end
     if sold > 0 then msg(sold == 1 and string.format(L["Sold 1 junk item for %s."], money(gold)) or string.format(L["Sold %d junk items for %s."], sold, money(gold))) end
+    -- a moment later: the last sale must reach the bags first
+    if after then if C_Timer.After then C_Timer.After(0.3, nextStep) else nextStep() end end
   end
   -- each slot is checked again right before it is sold (code review 03.11.): the same item, still junk, not
   -- locked, the option still on, the merchant still open, Shift not held - items moved in between are skipped
@@ -397,7 +629,7 @@ local function grey(id, level, trivial)
   return FLT.IsQuestGrey and FLT.IsQuestGrey(id, level) or false
 end
 local function questDetail()
-  if not (QoL.Get("autoAccept") and not paused() and AcceptQuest) then return end
+  if not (QoL.Get("autoAccept") and not QoL.QuestPaused() and AcceptQuest) then return end
   if grey(GetQuestID and GetQuestID()) then return end
   AcceptQuest()
 end
@@ -414,7 +646,7 @@ local function takesMarks()
   return false
 end
 local function questProgress()
-  if not (QoL.Get("autoTurnIn") and not paused() and IsQuestCompletable and IsQuestCompletable() and CompleteQuest) then return end
+  if not (QoL.Get("autoTurnIn") and not QoL.QuestPaused() and IsQuestCompletable and IsQuestCompletable() and CompleteQuest) then return end
   if takesMarks() then msg(L["Not turned in automatically: this quest takes your battleground marks."]); return end
   CompleteQuest()
 end
@@ -428,13 +660,13 @@ function QoL.ChoicesInLog(id)
   return ok and tonumber(n) or 0
 end
 local function questComplete()
-  if not QoL.Get("autoTurnIn") or paused() or not GetQuestReward then return end
+  if not QoL.Get("autoTurnIn") or QoL.QuestPaused() or not GetQuestReward then return end
   local n = GetNumQuestChoices and GetNumQuestChoices() or 0
   local id = GetQuestID and GetQuestID() or 0
   if n > 1 or QoL.ChoicesInLog(id) > 1 then return end -- reward choices stay manual
   local title = GetTitleText and GetTitleText()
   local function turnIn()
-    if paused() or not (QuestFrame and QuestFrame:IsShown()) then return end
+    if QoL.QuestPaused() or not (QuestFrame and QuestFrame:IsShown()) then return end
     if (GetTitleText and GetTitleText()) ~= title or (GetQuestID and GetQuestID() or 0) ~= id then return end
     local now = GetNumQuestChoices and GetNumQuestChoices() or 0
     if now ~= n or now > 1 or QoL.ChoicesInLog(id) > 1 then return end
@@ -456,7 +688,7 @@ function QoL.JustTurnedIn(title)
   return t and GetTime and GetTime() - t < 60 or false
 end
 local function questGreeting()
-  if paused() then return end
+  if QoL.QuestPaused() then return end
   if QoL.Get("autoTurnIn") and GetNumActiveQuests then
     for i = 1, GetNumActiveQuests() or 0 do
       local title, complete = GetActiveTitle(i)
@@ -510,15 +742,16 @@ function QoL.ServiceOption() -- (a field, not a local: this file is at the 200 l
   end
 end
 local function gossipShow()
-  if paused() or not C_GossipInfo then return end
-  if QoL.Get("flightMapNow") then
-    local o = taxiOption()
-    if o and o.gossipOptionID and C_GossipInfo.SelectOption then C_GossipInfo.SelectOption(o.gossipOptionID); return end
-  end
-  do
+  if not C_GossipInfo then return end
+  if not paused() then -- (Shift: no shortcuts to the flight map / the services)
+    if QoL.Get("flightMapNow") then
+      local o = taxiOption()
+      if o and o.gossipOptionID and C_GossipInfo.SelectOption then C_GossipInfo.SelectOption(o.gossipOptionID); return end
+    end
     local o = QoL.ServiceOption()
     if o and o.gossipOptionID and C_GossipInfo.SelectOption then C_GossipInfo.SelectOption(o.gossipOptionID); return end
   end
+  if QoL.QuestPaused() then return end
   if QoL.Get("autoTurnIn") and C_GossipInfo.GetActiveQuests then
     for _, q in ipairs(C_GossipInfo.GetActiveQuests() or {}) do
       if q.isComplete and q.questID and not q.repeatable and (q.frequency or 0) == 0 and not QoL.RepeatableID(q.questID)
@@ -605,9 +838,9 @@ local function thanksSettle() settleUntil = now() + THANKS_SETTLE end
 local function inMyGroup(guid)
   if not guid or not UnitGUID then return false end
   if IsInRaid and IsInRaid() then
-    for i = 1, 40 do if UnitGUID("raid" .. i) == guid then return true end end
+    for i = 1, 40 do if FLT.Str(UnitGUID("raid" .. i)) == guid then return true end end
   elseif IsInGroup and IsInGroup() then
-    for i = 1, 4 do if UnitGUID("party" .. i) == guid then return true end end
+    for i = 1, 4 do if FLT.Str(UnitGUID("party" .. i)) == guid then return true end end
   end
   return false
 end
@@ -620,12 +853,52 @@ local function nameFromGUID(guid)
   return (name:match("^([^%-]+)")) -- the emote wants the plain name
 end
 
+-- what is sent (6.2.17-beta28, user 25.11.: "ein eigenes emote senden ... /thank sollte standard sein ... z.B. /hello oder sogar
+-- "/emote says thank you""): qol.thanksText empty = /thank; another emote command (/hello, /bow, also the client's own words) = that
+-- emote at the player; /e, /emote, /me or plain text = an emote line in the chat, %n = the player's name - since 6.9.0-beta5 the /thank
+-- instead (the game blocks chat lines an addon sends without a key press)
+do -- (in a block: the file is near Lua's limit of 200 locals)
+local emoteTokens -- "/hello" -> "HELLO", from the game's EMOTEn_CMDm / EMOTEn_TOKEN, built once when needed
+local function emoteToken(cmd)
+  if not emoteTokens then
+    emoteTokens = {}
+    for i = 1, tonumber(MAXEMOTEINDEX) or 1000 do
+      local tok = _G["EMOTE" .. i .. "_TOKEN"]
+      if type(tok) == "string" then
+        for j = 1, 9 do local c = _G["EMOTE" .. i .. "_CMD" .. j]; if type(c) == "string" then emoteTokens[c:lower()] = tok end end
+      end
+    end
+  end
+  return emoteTokens[cmd]
+end
+local function isEmoteCmd(cmd)
+  if cmd == "/e" or cmd == "/em" or cmd == "/emote" or cmd == "/me" then return true end
+  for j = 1, 9 do local c = _G["SLASH_EMOTE" .. j]; if type(c) == "string" and c:lower() == cmd then return true end end
+  return false
+end
+-- kind ("emote" / "text"), the token or the text, what the log shows; nil for an unknown command
+function QoL.ThankAction(text)
+  text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+  if text == "" then return "emote", "THANK", "/thank" end
+  local cmd, rest = text:match("^(/%S+)%s*(.*)$")
+  if not cmd then return "text", text, text end
+  cmd = cmd:lower()
+  if isEmoteCmd(cmd) then if rest == "" then return nil end return "text", rest, text end
+  local tok = emoteToken(cmd)
+  if tok then return "emote", tok, cmd end
+  return nil
+end
+end
 local function sendThank(name)
+  local kind, v = QoL.ThankAction(QoL.Get("thanksText"))
+  -- an own text line can not be sent (6.9.0-beta5, user 03.12.: ADDON_ACTION_BLOCKED at SendChatMessage - the game lets an addon send
+  -- chat lines only from a key press or click, and a buff comes without one): the /thank instead, said so in /ofa thanks
+  v = kind == "emote" and v or "THANK" -- (also an unknown command: the /thank as before)
   if C_ChatInfo and C_ChatInfo.PerformEmote then
-    local ok, restricted = pcall(C_ChatInfo.PerformEmote, "THANK", name)
+    local ok, restricted = pcall(C_ChatInfo.PerformEmote, v, name)
     return ok and not (readable(restricted) and restricted)
   end
-  if DoEmote then return (pcall(DoEmote, "THANK", name)) end
+  if DoEmote then return (pcall(DoEmote, v, name)) end
   return false
 end
 
@@ -642,7 +915,9 @@ local function fireThanks(guid)
   thanksPending[guid] = nil
   if thanked[guid] and t - thanked[guid] < THANKS_PLAYER_CD then logThanks(string.format(L["%s from %s: thanked recently"], p.spell, p.name)); return end
   thanked[guid], lastThanks = t, t
-  if sendThank(p.name) then logThanks(string.format(L["%s from %s: /thank"], p.spell, p.name))
+  local kind, _, shown = QoL.ThankAction(QoL.Get("thanksText"))
+  if kind ~= "emote" then shown = "/thank" end
+  if sendThank(p.name) then logThanks(string.format(L["%s from %s: %s"], p.spell, p.name, shown or "/thank"))
   else logThanks(string.format(L["%s from %s: the game did not allow the emote"], p.spell, p.name)) end
 end
 
@@ -725,6 +1000,20 @@ do
   -- saved English names matched nothing): qol.buffIDs[key] = spell ID or "i<item ID>". The list keys stay names in the
   -- client's language (the cast buttons need them); migrateBuffs() renames them when the client language changed.
   local function buffIDs() return charList("buffIDs") end
+  -- Where a buff reminds (6.10.0-beta15, user 06.12.2026: presets for raid / dungeon / PvP - "pro buff vier schalter"; Discord
+  -- coholic2110 "Seperate Buff reminder for Raids / Dungeons / Open World"): OneForAllCharDB.buffWhere[key] = mask of
+  -- 1 open world, 2 dungeon, 4 raid, 8 battleground / arena; no entry = everywhere. A buff not wanted where you are gives no card.
+  local function buffWhere() return charList("buffWhere") end
+  local function situation()
+    local inside, kind
+    if IsInInstance then inside, kind = IsInInstance() end
+    if not inside then return 1 end
+    return (kind == "party" and 2) or (kind == "raid" and 4) or ((kind == "pvp" or kind == "arena") and 8) or 1
+  end
+  function QoL.BuffWhere(name)
+    local m = tonumber(buffWhere()[name])
+    return (m and m > 0 and m < 15) and m or 15
+  end
   -- weapon enchants (6.0.3, user 01.11.: oils, sharpening stones, poisons): key "<item name>@mh" / "@oh"
   local SLOTS = { mh = 16, oh = 17 }
   local SLOT_LABEL = { mh = N"main hand", oh = N"off hand" } -- shown with L[...]
@@ -824,7 +1113,54 @@ do
     end
     return nil
   end
-  local function findBuff(name)
+  -- Buff families (6.10.0-beta15, user 06.12.2026: "ein magier hat zum beispiel arkane brillianz und arkane intelligenz. das
+  -- funktioniert aber zusammen nicht"): buffs that replace each other count as one. A watched buff is up as soon as ANY buff of its
+  -- family is on you (Arcane Brilliance took Arcane Intellect off - the reminder said it had run out). When both of a family are
+  -- watched and due, only one card is shown: the group version while you are in a group, else the single one; of two that
+  -- follow each other (Demon Skin -> Demon Armor) the later one once you know it. Rank 1 spell IDs, named by the client in its
+  -- language. { single, group } - or { earlier, later, up = true }.
+  local FAMILIES = {
+    { 1459, 23028 }, -- Arcane Intellect / Arcane Brilliance
+    { 1243, 21562 }, -- Power Word: Fortitude / Prayer of Fortitude
+    { 14752, 27681 }, -- Divine Spirit / Prayer of Spirit
+    { 976, 27683 }, -- Shadow Protection / Prayer of Shadow Protection
+    { 1126, 21849 }, -- Mark of the Wild / Gift of the Wild
+    { 19740, 25782 }, { 19742, 25894 }, { 20217, 25898 }, { 20911, 25899 }, { 1038, 25895 }, { 19977, 25890 }, -- Blessing / Greater Blessing of Might, Wisdom, Kings, Sanctuary, Salvation, Light
+    { 687, 706, up = true }, -- Demon Skin -> Demon Armor
+    { 168, 7302, up = true }, -- Frost Armor -> Ice Armor
+  }
+  local famOf, famNamed = {}, 0 -- [buff name] = { first name, second name, fam }
+  local function family(name)
+    if famNamed < #FAMILIES then -- (again until the client has named them all)
+      famNamed = 0
+      for _, f in ipairs(FAMILIES) do
+        local a, b
+        pcall(function()
+          local get = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+          if get then a, b = get(f[1]), get(f[2]) end
+        end)
+        if type(a) == "string" and type(b) == "string" and a ~= b and not FLT.IsSecret(a, b) then
+          famNamed = famNamed + 1
+          local e = { a, b, f }
+          famOf[a], famOf[b] = e, e
+        end
+      end
+    end
+    return famOf[name]
+  end
+  QoL._buffFamily = family -- tests
+  -- of two watched buffs of one family that are both due: the one whose card is shown
+  local function familyPick(e)
+    local f = e[3]
+    if f.up then
+      local known = (IsPlayerSpell and IsPlayerSpell(f[2])) or (IsSpellKnown and IsSpellKnown(f[2]))
+      return known and e[2] or e[1]
+    end
+    local grouped = (IsInGroup and IsInGroup()) or (GetNumGroupMembers and (GetNumGroupMembers() or 0) > 0)
+    return grouped and e[2] or e[1]
+  end
+  local findBuff
+  local function findOne(name, sibling)
     local tr = tracking(name)
     if tr ~= nil then if tr then return 0, 0 end return end
     local item, slot = weapon(name)
@@ -851,7 +1187,7 @@ do
         if FLT.IsSecret(a.name) then return false end
         if a.name == name then
           noteIcon(name, a.icon)
-          if a.spellId and not FLT.IsSecret(a.spellId) and not buffIDs()[name] then buffIDs()[name] = a.spellId end
+          if not sibling and a.spellId and not FLT.IsSecret(a.spellId) and not buffIDs()[name] then buffIDs()[name] = a.spellId end
           if FLT.IsSecret(a.expirationTime, a.duration) then return false end
           return a.expirationTime or 0, a.duration or 0
         end
@@ -872,6 +1208,15 @@ do
       if FLT.IsSecret(n, exp, dur) then return false end
       if n == name then return exp or 0, dur or 0 end
     end
+  end
+  -- the buff itself, else the other one of its family
+  findBuff = function(name)
+    local exp, dur, charges = findOne(name)
+    if exp == nil then
+      local e = family(name)
+      if e then return findOne(e[1] == name and e[2] or e[1], true) end
+    end
+    return exp, dur, charges
   end
   -- buffs you cast again in combat (user 01.11.: the card stayed after rebuffing in combat): the card goes away at once;
   -- after combat the real check takes over again
@@ -905,7 +1250,7 @@ do
     local item, _, hand = weapon(c.spell)
     local pre = item and ((L[SLOT_LABEL[hand]]:gsub("^%l", string.upper)) .. "  ") or ""
     local extra = (charges and charges > 0) and ("  |cff9d9d9d" .. string.format(L["%d charges"], charges) .. "|r") or ""
-    if item and GetItemCount and (GetItemCount(item) or 0) == 0 then extra = extra .. "  |cffff6040" .. L["none in bags"] .. "|r" end
+    if item and QoL.Count(item) == 0 then extra = extra .. "  |cffff6040" .. L["none in bags"] .. "|r" end
     if left > 0 then
       c.sub:SetText(pre .. L["Running out"] .. string.format("  |cffffd100%d:%02d|r", math.floor(left / 60), math.floor(left % 60)) .. extra)
     else
@@ -1124,6 +1469,7 @@ do
         if cur and cur ~= key and not list[cur] then
           list[cur], list[key] = list[key], nil
           ids[key] = nil
+          local wh = buffWhere(); wh[cur], wh[key] = wh[key], nil
           if d and d.buffIcons and d.buffIcons[key] then d.buffIcons[cur], d.buffIcons[key] = d.buffIcons[key], nil end
           key = cur
         end
@@ -1191,6 +1537,19 @@ do
         end
       end
       if nextAt then scheduleBuffCheck(nextAt + 0.05) end
+      -- not where you are (buffWhere): no card
+      local here = situation()
+      for i = #due, 1, -1 do
+        if math.floor(QoL.BuffWhere(due[i]) / here) % 2 == 0 then table.remove(due, i) end
+      end
+      -- two watched buffs of one family both due: one card (familyPick)
+      for i = #due, 1, -1 do
+        local e = family(due[i])
+        if e and list[e[1]] and list[e[2]] and due[i] ~= familyPick(e) then
+          local other = e[1] == due[i] and e[2] or e[1]
+          for _, n in ipairs(due) do if n == other then table.remove(due, i); break end end
+        end
+      end
       -- the most urgent first: run out, then the least time left
       table.sort(due, function(a, b)
         local ea, eb = findBuff(a) or 0, findBuff(b) or 0
@@ -1271,8 +1630,19 @@ do
     checkBuffs()
     return name
   end
-  function QoL.RemoveBuffReminder(name) buffList()[name] = nil; buffIDs()[name] = nil; buffSeen[name] = nil; checkBuffs() end
-  function QoL.ClearBuffReminders() wipe(buffList()); wipe(buffIDs()); wipe(buffSeen); checkBuffs() end
+  function QoL.RemoveBuffReminder(name) buffList()[name] = nil; buffIDs()[name] = nil; buffWhere()[name] = nil; buffSeen[name] = nil; checkBuffs() end
+  function QoL.ClearBuffReminders() wipe(buffList()); wipe(buffIDs()); wipe(buffWhere()); wipe(buffSeen); checkBuffs() end
+  -- a place (1 / 2 / 4 / 8) on or off for a watched buff; false when it would be the last one (one place always stays)
+  function QoL.SetBuffWhere(name, bit, on)
+    if not buffList()[name] then return false end
+    local m = QoL.BuffWhere(name)
+    local has = math.floor(m / bit) % 2 == 1
+    if on and not has then m = m + bit elseif not on and has then m = m - bit end
+    if m <= 0 then return false end
+    buffWhere()[name] = m < 15 and m or nil
+    checkBuffs()
+    return true
+  end
   QoL.CheckBuffs = checkBuffs
   QoL._buffCard = function(i) return cards[i] end -- tests
   -- snooze: remember the end time it has now (a buff still running low stays quiet until it is cast again);
@@ -1598,11 +1968,13 @@ local function colorBar(bar, unit)
   -- only the player, target, focus and party frames: nameplate bars are left alone
   -- (their values are hidden in combat and touching them taints the nameplates)
   if type(unit) ~= "string" or FLT.IsSecret(unit) or unit:find("^nameplate") then return end
+  -- a value the game hides (enemy players on battlegrounds): the bar goes back to the game's colour - it kept the class colour of
+  -- the target before (6.9.0-beta5, Discord kevboizm 04.12.: "colors often do not match the actual class" on enemy target frames)
   local isPlayer = UnitIsPlayer and UnitIsPlayer(unit)
-  if FLT.IsSecret(isPlayer) then return end
+  if FLT.IsSecret(isPlayer) then restoreBar(bar); return end
   if not QoL.Get("classColors") or not isPlayer then restoreBar(bar); return end
   local _, cls = UnitClass(unit)
-  if FLT.IsSecret(cls) then return end
+  if FLT.IsSecret(cls) then restoreBar(bar); return end
   local c = cls and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS or {})[cls]
   if not c then restoreBar(bar); return end
   if not bar.ofaColored and bar.GetStatusBarColor then
@@ -1652,9 +2024,15 @@ local MOVABLE = {
   "SocialUIFrame", "CalendarFrame", "CatalogShopFrame", -- Social (Friends), Calendar, Shop (Discord Stiandresius 06.11.)
   "LegacySystemFrame", -- Forever's Legacy System (user 09.11.)
   "CooldownViewerSettings", -- Cooldown Settings (6.2.10, Discord sumomo8681 15.11.)
+  "ClickBindingFrame", -- Click Casting (6.5.0-beta2, user 29.11.: "das fenster an sich koennen wir noch nicht verschieben")
+  "GroupLootContainer", -- the loot roll windows (6.5.0-beta10, user 29.11.: "kannst du das loot fenster auch movable machen?")
 }
 -- windows whose pages cover them completely: the pages take the mouse, so they are grips as well
-local GRIPS = { LFGParentFrame = { "LFGWhoListFrame", "LFGListingFrame", "LFGBrowseFrame" } }
+local GRIPS = { LFGParentFrame = { "LFGWhoListFrame", "LFGListingFrame", "LFGBrowseFrame" },
+  -- the roll windows are grabbed by their item picture (6.6.0-beta11; the container itself has no face). Until beta10 the whole roll
+  -- window was a grip and got EnableMouse - since then Need / Greed / Pass did not react for players (Discord geezy1 30.11., 6.5.0,
+  -- "reverted to 6.4.0 and it works again"; also DaylightUI's roll windows): the item picture already takes the mouse itself
+  GroupLootContainer = { "GroupLootFrame1.IconFrame", "GroupLootFrame2.IconFrame", "GroupLootFrame3.IconFrame", "GroupLootFrame4.IconFrame" } }
 local function positions()
   local d = db(); if not d then return {} end
   d.windowPos = d.windowPos or {}
@@ -1794,7 +2172,8 @@ local function makeMovable(name)
   -- kept on the screen only while it is dragged (6.2.2, Discord Levixa 09.11.: always clamped, TSM's off-screen hiding
   -- pulled the game's crafting / vendor window back into the corner - both windows showed)
   f:SetMovable(true)
-  if f.EnableMouse then f:EnableMouse(true) end
+  -- (not the roll container: it may be larger than its roll windows and would swallow clicks into the world around them)
+  if f.EnableMouse and name ~= "GroupLootContainer" then f:EnableMouse(true) end
   local function down(_, button)
     if button == "RightButton" then
       -- Ctrl + right mouse button (6.2.12-beta2, user 18.11.: a plain right-click inside windows started resizing them)
@@ -1821,7 +2200,12 @@ local function makeMovable(name)
   -- (user 27.10., beta45-58)
   local border = type(f.BorderFrame) == "table" and f.BorderFrame or nil
   local handles = { f, f.TitleContainer or false, border and border.TitleContainer or false, false }
-  for _, g in ipairs(GRIPS[name] or {}) do handles[#handles + 1] = _G[g] or false end
+  for _, g in ipairs(GRIPS[name] or {}) do
+    local top, key = g:match("^([^%.]+)%.?(.*)$")
+    local h = _G[top]
+    if type(h) == "table" and key ~= "" then h = h[key] end
+    handles[#handles + 1] = type(h) == "table" and h or false
+  end
   for i = 1, #handles do
     local h = handles[i]
     if type(h) == "table" and h.HookScript then
@@ -1866,6 +2250,14 @@ local function makeMovable(name)
     applyScale(self, name); applyPos(self, name)
     if C_Timer and C_Timer.After then C_Timer.After(0, function() applyScale(self, name); applyPos(self, name) end) end
   end)
+  -- the roll container is placed again by the game's own layout of the frames at the bottom (beta11, user 29.11.: "das fenster hatte
+  -- ich verschoben und ist dann wieder runter gesprungen"): whenever the game sets its point, our place right after
+  if name == "GroupLootContainer" then
+    hooksecurefunc(f, "SetPoint", function(self)
+      if self.ofaPlacing or self.ofaMoving or not positions()[name] or not QoL.Get("moveWindows") then return end
+      self.ofaPlacing = true; applyPos(self, name); self.ofaPlacing = nil
+    end)
+  end
   -- set up a moment after its addon loaded (ADDON_LOADED below): the window may already be open
   if f:IsShown() then applyScale(f, name); applyPos(f, name) end
 end
@@ -2255,24 +2647,41 @@ local NO_DE = { INVTYPE_BODY = true, INVTYPE_TABARD = true, INVTYPE_BAG = true, 
 -- up at call time so the tests can swap them)
 local function info(id) local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo; if f then return f(id) end end
 local function instant(id) local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant; if f then return f(id) end end
-function QoL.DisenchantValue(id)
-  local SU, T = FLT.SkillUp, FLT.DISENCHANT
-  if not (SU and SU.AHPrice and T) then return nil end
+-- what disenchanting an item can give: { { itemID, chance, min, max }, ... } of Data/Disenchant.lua; nil = cannot be disenchanted
+function QoL.DisenchantParts(id)
+  local T = FLT.DISENCHANT
+  if not T then return nil end
   local _, _, _, loc, _, cls = instant(id)
   if not (cls == 2 or cls == 4) or not loc or loc == "" or NO_DE[loc] then return nil end
   local _, _, q, ilvl = info(id)
   local list = q and T[q]
   if not (list and ilvl and ilvl > 0) then return nil end
   for _, b in ipairs(list) do
-    if ilvl <= b[1] then
-      local parts = (cls == 2 and b.weapon) or b.armor
-      local v = 0
-      for _, p in ipairs(parts) do
-        local price = SU.AHPrice(p[1])
-        if price then v = v + price * p[2] * (p[3] + p[4]) / 2 end
-      end
-      return v > 0 and v or nil
-    end
+    if ilvl <= b[1] then return (cls == 2 and b.weapon) or b.armor end
+  end
+end
+function QoL.DisenchantValue(id)
+  local SU = FLT.SkillUp
+  if not (SU and SU.AHPrice) then return nil end
+  local parts = QoL.DisenchantParts(id)
+  if not parts then return nil end
+  local v = 0
+  for _, p in ipairs(parts) do
+    local price = SU.AHPrice(p[1])
+    if price then v = v + price * p[2] * (p[3] + p[4]) / 2 end
+  end
+  return v > 0 and v or nil
+end
+-- the materials as tooltip lines (6.9.0-beta9, Discord theb00gieman, 10 votes: "what mats items would possibly give if disenchanted";
+-- QoL "deMats", needs no auction addon): "75%  1-2 Strange Dust"
+function QoL.DisenchantMatLines(tt, id)
+  local parts = QoL.DisenchantParts(id)
+  if not parts then return end
+  tt:AddLine(L["Disenchants into:"], 1, 0.82, 0)
+  for _, p in ipairs(parts) do
+    local name = (FLT.ItemName and FLT.ItemName(p[1])) or ("item " .. p[1])
+    local n = p[3] == p[4] and tostring(p[3]) or (p[3] .. "-" .. p[4])
+    tt:AddDoubleLine("  " .. n .. " " .. name, string.format("%d%%", math.floor(p[2] * 100 + 0.5)), 1, 1, 1, 0.75, 0.75, 0.75)
   end
 end
 end
@@ -2288,6 +2697,9 @@ do
   -- our pass is remembered; Auctionator's pass uses it; if Auctionator already ran without adding, or does not run in this
   -- fill, the line goes at the end (next frame at the latest).
   local hooked, done, watched, lastId, fired = false, {}, {}, {}, {}
+  -- 6.4.1 (Discord gruikhan: on a soulbound weapon in the bags the line flickered): items Auctionator writes nothing for get the
+  -- line right away - bag tooltips are refilled again and again, and the line added a frame later blinked on every refill
+  local direct, nDirect = {}, 0
   local function watch(tt)
     if watched[tt] or not tt.HookScript then return end
     watched[tt] = true
@@ -2311,6 +2723,7 @@ do
         if tt.IsForbidden and tt:IsForbidden() then return end
         watch(tt); fired[tt] = true
         local id = lastId[tt]
+        if id and direct[id] then direct[id] = nil; nDirect = nDirect - 1 end
         if not id and tt.GetItem then
           local ok, _, link = pcall(tt.GetItem, tt)
           if ok and type(link) == "string" and not FLT.IsSecret(link) then id = tonumber(link:match("item:(%d+)")) end
@@ -2328,32 +2741,131 @@ do
   function QoL.DisenchantLine(tt, id)
     if done[tt] or not id then return end
     watch(tt); lastId[tt] = id
-    if not (hook() and auctionLineOn()) or fired[tt] then add(tt, id); return end -- no hook / Auctionator was first
+    if direct[id] or not (hook() and auctionLineOn()) or fired[tt] then add(tt, id); return end -- no hook / Auctionator was first
     -- Auctionator's pass comes later in this fill and adds it under Auction; if it never comes: at the end, next frame
     if C_Timer then
       C_Timer.After(0, function()
-        if not done[tt] and lastId[tt] == id and tt.IsShown and tt:IsShown() then add(tt, id); if done[tt] then tt:Show() end end
+        if not done[tt] and lastId[tt] == id and tt.IsShown and tt:IsShown() then
+          if not direct[id] then
+            if nDirect > 500 then wipe(direct); nDirect = 0 end
+            direct[id] = true; nDirect = nDirect + 1
+          end
+          add(tt, id); if done[tt] then tt:Show() end
+        end
       end)
     end
   end
   QoL._deDone = done -- tests
 end
 
+-- BiS lists in item tooltips (6.7.0-beta24, user 01.12.: "bei BIS Items einen Tooltip hinzufuegen ... wobei man das 'Wrist' weg
+-- lassen koennte"; QoL "bisTip", on): every class and spec whose pre-raid list (Data/BisLists.lua, wowtbc.gg) has the item among its
+-- first five, the player's class first. The index is built at the first item tooltip.
+do -- (QoL.lua is at Lua 5.1's limit of 200 locals in the main chunk)
+local bisIndex, bisList -- (built for one list; another list in the options builds it anew)
+local BIS_RANK = { N"BiS", N"2nd BiS", N"3rd BiS", N"4th BiS", N"5th BiS" }
+local BIS_QC = { { r = 1, g = 0.5, b = 0 }, { r = 0.64, g = 0.21, b = 0.93 }, { r = 0, g = 0.44, b = 0.87 }, { r = 0.12, g = 1, b = 0 }, { r = 1, g = 1, b = 1 } }
+local function bisFor(id)
+  local want = bisList
+  if not bisIndex then
+    bisIndex = {}
+    for cls, specs in pairs(FLT.BIS_LISTS or {}) do
+      for spec, lists in pairs(specs) do
+        for _, ids in pairs(lists[want] or {}) do -- (rings and trinkets have two lists: the better place counts)
+          for i = 1, math.min(5, #ids) do
+            local k = math.abs(ids[i])
+            local t = bisIndex[k]; if not t then t = {}; bisIndex[k] = t end
+            local found
+            for _, e in ipairs(t) do if e[1] == cls and e[2] == spec then found = e; if i < e[3] then e[3] = i end end end
+            if not found then t[#t + 1] = { cls, spec, i } end
+          end
+        end
+      end
+    end
+  end
+  return bisIndex[id]
+end
+local bisMe, bisRows, bisSpecs = nil, {}, nil
+local function bisSort(a, b)
+  local am, bm = a[1] == bisMe, b[1] == bisMe
+  if am ~= bm then return am end
+  if a[3] ~= b[3] then return a[3] < b[3] end
+  if a[1] ~= b[1] then return a[1] < b[1] end
+  return (a[2] or "") < (b[2] or "")
+end
+-- the rows of an item, worked out once: a class whose every spec has the item at the same place is one row "Class - all specs"
+-- (beta25, user 01.12.: "das wuerde sich ja zusammenfassen lassen: Warrior - All specs BIS")
+local function rowsFor(id)
+  local want = QoL.Get("bisTipList") or "preraid"
+  if bisList ~= want then bisIndex, bisList, bisRows = nil, want, {} end
+  local r = bisRows[id]
+  if r ~= nil then return r end
+  local t = bisFor(id)
+  if not t then bisRows[id] = false; return false end
+  if not bisSpecs then
+    bisSpecs = {}
+    for cls, specs in pairs(FLT.BIS_LISTS or {}) do local n = 0; for _ in pairs(specs) do n = n + 1 end; bisSpecs[cls] = n end
+  end
+  local per, same = {}, {}
+  for _, e in ipairs(t) do
+    per[e[1]] = (per[e[1]] or 0) + 1
+    if same[e[1]] == nil then same[e[1]] = e[3] elseif same[e[1]] ~= e[3] then same[e[1]] = false end
+  end
+  r = {}
+  local done = {}
+  for _, e in ipairs(t) do
+    local cls = e[1]
+    if same[cls] and per[cls] == bisSpecs[cls] and per[cls] > 1 then
+      if not done[cls] then done[cls] = true; r[#r + 1] = { cls, nil, e[3] } end -- (spec nil = all specs)
+    else
+      r[#r + 1] = e
+    end
+  end
+  bisMe = select(2, UnitClass("player"))
+  table.sort(r, bisSort)
+  bisRows[id] = r
+  return r
+end
+function QoL.BisLines(tt, id)
+  local t = rowsFor(id)
+  if not t then return end
+  tt:AddLine(" ")
+  local label = "?"
+  for _, o in ipairs(QoL.BIS_TIP_LISTS) do if o.key == bisList then label = L[o.label] end end
+  tt:AddLine(L["BiS"] .. "  " .. FLT.DOT .. "  " .. label, 1, 0.82, 0)
+  local colors = (type(CUSTOM_CLASS_COLORS) == "table" and CUSTOM_CLASS_COLORS) or (type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS) or {}
+  local names = type(LOCALIZED_CLASS_NAMES_MALE) == "table" and LOCALIZED_CLASS_NAMES_MALE or {}
+  -- the place in item quality colours (beta26, user 01.12.: "BIS - Legendaer (orange), 2nd - Lila, 3 - blau, 4 - gruen, 5 - weiss")
+  local qc = type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS or {}
+  for _, e in ipairs(t) do
+    local c, cname = colors[e[1]], names[e[1]] or e[1]
+    local q = qc[6 - e[3]] or BIS_QC[e[3]]
+    tt:AddDoubleLine(e[2] and (L[e[2]] .. " " .. cname) or string.format(L["%s - all specs"], cname), L[BIS_RANK[e[3]]],
+      c and c.r or 1, c and c.g or 1, c and c.b or 1, q.r, q.g, q.b)
+  end
+end
+QoL._bisReset = function() bisIndex, bisList, bisSpecs, bisRows = nil, nil, nil, {} end -- (tests)
+end
+
 local function addItemLines(tt, link)
-  if type(link) ~= "string" then return end
+  link = FLT.Str(link) -- (a protected tooltip can hand over a secret link)
+  if not link then return end
   local id = tonumber(link:match("item:(%d+)"))
   if not id then return end
   -- right under Auctionator's "Vendor" / "Auction" lines, in their look (only with Auctionator: the prices come from it)
-  if QoL.Get("deValue") and FLT.SkillUp and FLT.SkillUp.HasAuctionator() then
+  if QoL.Get("deValue") and FLT.SkillUp and FLT.SkillUp.HasAHPrices() then
     pcall(QoL.DisenchantLine, tt, id)
   end
+  if QoL.Get("deMats") then pcall(QoL.DisenchantMatLines, tt, id) end
   if QoL.Get("bossDrops") then
     local drops = bossDrops(id)
     if drops then tt:AddLine(L["Drops from:"] .. " " .. nameList(drops, 2), 0.95, 0.80, 0.45, true) end
   end
   if QoL.Get("gearValue") and FLT.GearValue then FLT.GearValue.TooltipLine(tt, id, link) end
+  if QoL.Get("bisTip") then QoL.BisLines(tt, id) end
   -- on the wishlist (Armory > Gear Planner): always, it is the player's own choice (user 03.11.)
   if FLT.IsOnWishlist and FLT.GearValue and FLT.GearValue.WISH and FLT.IsOnWishlist(id) then tt:AddLine(FLT.GearValue.WISH .. L["Wishlist"], 1, 0.82, 0.25) end
+  if QoL.IsLeftoverQuestItem(id) then tt:AddLine(L["Quest done - you can delete this"], 0.62, 0.62, 0.62) end
   if QoL.Get("sellJunk") and junkList()[id] then tt:AddLine(string.format(L["On your junk list (%s to take it off)"], QoL.JunkKeyText()), 0.62, 0.62, 0.62) end
   if FLT.CraftList then FLT.CraftList.TooltipLine(tt, id) end -- only while something is planned
   if QoL.Get("recipeTip") then
@@ -2377,6 +2889,7 @@ end
 local function addTargetLine(tt)
   if not QoL.Get("unitTarget") or not tt or not tt.GetUnit then return end
   local _, unit = tt:GetUnit()
+  unit = FLT.Str(unit)
   if not unit then return end
   -- 6.2.10 (Discord darkgameover / olgi 15.11.: tooltips of units in the world stayed 2 s and longer): the game refreshes
   -- the tooltip while it fades out after the mouse left the unit - our Show() below stopped the fade every time
@@ -2388,8 +2901,9 @@ local function addTargetLine(tt)
   local text
   if UnitIsUnit and UnitIsUnit(tu, "player") then
     text = "|cffff4040>> " .. L["You"] .. " <<|r"
-  elseif UnitIsPlayer(tu) then
+  elseif UnitIsPlayer(tu) and not (FLT.IsSecret and FLT.IsSecret(UnitIsPlayer(tu))) then
     local _, cls = UnitClass(tu)
+    cls = FLT.Str(cls)
     local c = cls and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS or {})[cls]
     text = c and string.format("|cff%02x%02x%02x%s|r", c.r * 255, c.g * 255, c.b * 255, name) or name
   else
@@ -2413,6 +2927,7 @@ local SHORT = { -- { pattern, result } in this order; %1 %2 = captures (percent 
   { "^Improves your chance to get a critical strike by ([%d%.]+)%%%.$", "+%1%% Critical Strike" },
   { "^Improves your chance to hit with spells by ([%d%.]+)%%%.$", "+%1%% Spell Hit" },
   { "^Improves your chance to hit by ([%d%.]+)%%%.$", "+%1%% Hit" },
+  { "^Improves your chance to hit with ranged weapons by ([%d%.]+)%%%.$", "+%1%% Ranged Hit" }, -- (6.9.0-beta1)
   { "^%+(%d+) ranged Attack Power%.$", "+%1 Ranged Attack Power" },
   { "^%+(%d+) Attack Power when fighting (%a+)%.$", "+%1 Attack Power vs %2" },
   { "^%+(%d+) Attack Power%.$", "+%1 Attack Power" },
@@ -2486,7 +3001,9 @@ local function shortenTooltip(tt)
   for i = 2, tt:NumLines() do
     local line = _G[name .. "TextLeft" .. i]
     local text = line and line:GetText()
-    if text and (text:find(SHORT.equip) or text:find(SHORT.ench)) then
+    -- a "secret" line (6.2.18, Discord marty_manhattan 25.11.: "attempt to index local 'text' (a secret string value)" with
+    -- AllTheThings on bag items) stays as it is
+    if text and not FLT.IsSecret(text) and (text:find(SHORT.equip) or text:find(SHORT.ench)) then
       local out = shortStat(text)
       if out then line:SetText(out); changed = true end
     end
@@ -2499,7 +3016,7 @@ QoL.ShortStat = shortStat -- mock tests
 local function addQuestLines(tt)
   if not QoL.Get("npcQuestTip") or not (FLT.MapQuests and FLT.MapQuests.AddUnitLines) or not tt.GetUnit then return end
   local _, unit = tt:GetUnit()
-  FLT.MapQuests.AddUnitLines(tt, unit)
+  FLT.MapQuests.AddUnitLines(tt, FLT.Str(unit))
 end
 -- Tooltip at the mouse (6.2.7-beta15, user 13.11.: "eine option damit der tool tip an der maus geankert werden kann ...
 -- top mit jeweils left center right und das gleiche mit bottom ... in dungeon, raids nicht aktiv und auf pvp schlachtfeldern,
@@ -2516,6 +3033,8 @@ local TIP_POINT = { -- tooltip corner at the cursor, offset (the bottom ones kee
 }
 local function tipMouseOff()
   if not QoL.Get("tipMouse") then return true end
+  -- 6.8.0-beta4 (user 02.12.: "not in combat"): in combat at the usual place
+  if QoL.Get("tipMouseNoCombat") and InCombatLockdown and InCombatLockdown() then return true end
   local inside, kind -- not "a, b = f and f()": the "and" keeps one value (kind was always nil, 6.2.12)
   if IsInInstance then inside, kind = IsInInstance() end
   if not inside then return false end
@@ -2539,6 +3058,11 @@ function QoL.SetupTipMouse()
   end)
   GameTooltip:HookScript("OnUpdate", function(tt) if tt._ofaMouse then tipAtMouse(tt) end end)
   GameTooltip:HookScript("OnHide", function(tt) tt._ofaMouse = nil end)
+  -- 6.8.0-beta4 (user 02.12.: "dont fade ... das stoert wenn man den tooltip an der maus hat"): a tooltip at the mouse goes
+  -- at once when the mouse leaves its unit instead of fading out where the mouse no longer is
+  if GameTooltip.FadeOut then
+    hooksecurefunc(GameTooltip, "FadeOut", function(tt) if tt._ofaMouse and QoL.Get("tipMouseNoFade") then tt:Hide() end end)
+  end
 end
 end
 
@@ -2552,7 +3076,7 @@ local function setupTooltips()
     pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetUnit", function(tt) pcall(addTargetLine, tt); pcall(addQuestLines, tt) end)
   end
   local function handler(tt)
-    if not (QoL.Get("bossDrops") or QoL.Get("recipeTip") or QoL.Get("gearValue") or QoL.Get("deValue")) then return end
+    if not (QoL.Get("bossDrops") or QoL.Get("recipeTip") or QoL.Get("gearValue") or QoL.Get("deValue") or QoL.Get("bisTip") or QoL.Get("deMats")) then return end
     if not tt or not tt.GetItem then return end
     local _, link = tt:GetItem()
     addItemLines(tt, link)
@@ -2601,12 +3125,20 @@ local function feedPos()
   local w = UIParent and UIParent.GetWidth and UIParent:GetWidth() or 1920
   return math.floor(w * 0.19 + 0.5), 20
 end
+-- size (6.9.0-beta20, Discord Czar 05.12.: "a bit hard to read at higher resolution"): QoL "lootFeedScale" in percent; the saved place
+-- is in screen units, so the feed stays where it is when the size changes
+function QoL._feedPlace() -- (a field: the file is at 200 locals)
+  if not feed then return end
+  local s = math.max(0.5, math.min(2.5, (tonumber(QoL.Get("lootFeedScale")) or 100) / 100))
+  local x, y = feedPos()
+  feed:SetScale(s); feed:ClearAllPoints(); feed:SetPoint("CENTER", UIParent, "CENTER", x / s, y / s)
+end
+QoL.On("lootFeedScale", QoL._feedPlace)
 local function feedFrame()
   if feed then return feed end
   feed = CreateFrame("Frame", "OneForAllLootFeed", UIParent)
   feed:SetSize(FEED_W, FEED_H); feed:SetFrameStrata("FULLSCREEN_DIALOG"); feed:SetClampedToScreen(true)
-  local x, y = feedPos()
-  feed:SetPoint("CENTER", UIParent, "CENTER", x, y)
+  QoL._feedPlace()
   feed:SetMovable(true)
   local bg = feed:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.1, 0.1, 0.12, 0.55)
   local edge = feed:CreateTexture(nil, "BORDER"); edge:SetPoint("TOPLEFT", -1, 1); edge:SetPoint("BOTTOMRIGHT", 1, -1); edge:SetColorTexture(FLT.SkinC(0.85, 0.66, 0.25, 0.6))
@@ -2619,7 +3151,8 @@ local function feedFrame()
     self:StopMovingOrSizing()
     local cx, cy = self:GetCenter(); local ux, uy = UIParent:GetCenter()
     if cx and ux then
-      local d = db(); if d then d.lootFeedPos = { math.floor(cx - ux + 0.5), math.floor(cy - uy + 0.5) } end
+      local sc = self:GetScale() or 1
+      local d = db(); if d then d.lootFeedPos = { math.floor(cx * sc - ux + 0.5), math.floor(cy * sc - uy + 0.5) } end
     end
   end)
   -- runs only while lines are moving (started in the code that adds a line, stopped when the last one is gone)
@@ -2650,7 +3183,7 @@ end
 function QoL.IsLootFeedUnlocked() return feed and feed.unlocked or false end
 function QoL.ResetLootFeed()
   local d = db(); if d then d.lootFeedPos = nil end
-  if feed then local x, y = feedPos(); feed:ClearAllPoints(); feed:SetPoint("CENTER", UIParent, "CENTER", x, y) end
+  QoL._feedPlace()
 end
 
 local function feedAdd(icon, text, r, g, b)
@@ -2685,10 +3218,15 @@ end
 -- "You receive loot: %s." -> Lua pattern (localised from the game strings)
 local function toPattern(fmt)
   if type(fmt) ~= "string" then return nil end
-  local p = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-  p = p:gsub("%%%d?%$?s", "(.+)"):gsub("%%%d?%$?d", "(%%d+)")
+  -- the placeholders first - also positional ones like the German "%1$s" / "%2$d" (6.4.1, Discord: "QoL.lua:2790: invalid capture
+  -- index" on deDE: "$" was escaped first, so "%1" stayed and read as a back-reference) - then the rest is escaped
+  local p = fmt:gsub("%%%d*%$?([sd])", function(c) return c == "s" and "\001" or "\002" end)
+  p = p:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+  p = p:gsub("\001", "(.+)")
+  p = p:gsub("\002", "(%%d+)")
   return "^" .. p .. "$"
 end
+FLT.FormatToPattern = toPattern -- also for the dungeon tracker and the quest share (a field: QoL.lua is near the locals limit)
 local lootPatterns
 local function selfLoot(text)
   if not lootPatterns then
@@ -2730,6 +3268,27 @@ local function lootMessage(text)
   local name = link:match("%[(.-)%]") or link
   local c = QUALITY_RGB[q or 1] or QUALITY_RGB[1]
   feedAdd(icon, (count > 1 and ("+" .. count .. " ") or "+") .. name, c[1], c[2], c[3])
+end
+
+-- Skill-ups (6.2.17-beta29, user 25.11.: "in den loot feed waffen skill ups aufnehmen? und skill ups von berufen? ... schalter in
+-- qol standard an"): CHAT_MSG_SKILL "Your skill in %s has increased to %d." - a profession (FLT.ProfKey knows its name in the
+-- client's language) or the rest (weapons, defense, lockpicking). (A field, not a local: the file is near Lua's 200-locals limit.)
+function QoL.SkillMessage(text)
+  if not QoL.Get("lootFeed") or type(text) ~= "string" then return end
+  QoL._skillPat = QoL._skillPat or toPattern(SKILL_RANK_UP) or "^Your skill in (.+) has increased to (%d+)%.$"
+  local name, rank = text:match(QoL._skillPat)
+  if not name then return end
+  if not tonumber(rank) then name, rank = rank, name end -- a language with the number first
+  local prof = FLT.ProfKey and FLT.ProfKey(name)
+  if prof and not QoL.Get("lootFeedSkillProf") then return end
+  if not prof and not QoL.Get("lootFeedSkillWeapon") then return end
+  local icon
+  if prof and FLT.PROF_SPELLS and FLT.PROF_SPELLS[prof] then
+    local id = FLT.PROF_SPELLS[prof]
+    pcall(function() icon = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)) or (GetSpellTexture and GetSpellTexture(id)) end)
+  end
+  icon = icon or (prof and "Interface\\Icons\\Trade_BlackSmithing") or (name == DEFENSE and "Interface\\Icons\\Ability_Defend") or "Interface\\Icons\\INV_Sword_04"
+  feedAdd(icon, name .. " " .. rank, 0.45, 0.72, 1) -- the blue of the game's skill lines
 end
 
 -- Money: PLAYER_MONEY gives the amount, CHAT_MSG_MONEY tells that it was loot.
@@ -2968,6 +3527,24 @@ end
 function QoL.ClearNever()
   local d = db(); if d then d.bagsNever = {} end
 end
+-- 6.2.17-beta2 (Discord .vgd 24.11.; user 24.11.: "eine negativliste ... items wo der bags full helper nie anschlaegt. die liste
+-- kann man selbst befuellen"): loot on this list never opens the helper; filled in the settings (drop an item on "Add item").
+-- A Soul Shard on it also covers the warlock's "Inventory is full" without a loot window (Drain Soul's shard; QoL fields:
+-- this file is at the 200-locals limit)
+function QoL.IgnoreList()
+  local d = db(); if not d then return {} end
+  d.bagsIgnore = d.bagsIgnore or {}
+  return d.bagsIgnore
+end
+function QoL.GetIgnoreItems()
+  local out = {}
+  for id in pairs(QoL.IgnoreList()) do if tonumber(id) then out[#out + 1] = tonumber(id) end end
+  table.sort(out)
+  return out
+end
+function QoL.AddIgnore(id) id = tonumber(id); if id then QoL.IgnoreList()[id] = true end end
+function QoL.RemoveIgnore(id) QoL.IgnoreList()[id] = nil end
+function QoL.ClearIgnore() local d = db(); if d then d.bagsIgnore = {} end end
 local function itemDetails(link)
   local quality, classID, setID
   pcall(function()
@@ -2988,6 +3565,18 @@ local function questInfo(bag, slot)
   end
 end
 
+-- what an item is worth to the helper: its sell price, or with "bagsAH" (6.5.0, Discord eclipsetech / mabusgaming: "use
+-- Auctionator instead of just vendor value") the auction price when that is higher (Auctionator or TSM, SkillUp.AHPrice).
+-- Second value: true when the auction price was taken. (A field: this file is at Lua's 200-locals limit.)
+function QoL.Worth(link, id)
+  local p = sellPrice(link)
+  if QoL.Get("bagsAH") and FLT.SkillUp and FLT.SkillUp.AHPrice then
+    id = id or (type(link) == "string" and tonumber(link:match("item:(%d+)")))
+    local ok, ah = pcall(FLT.SkillUp.AHPrice, id)
+    if ok and tonumber(ah) and ah > p then return ah, true end
+  end
+  return p, false
+end
 -- cheapest item in the normal bags (nil when nothing qualifies)
 -- all items that may be suggested, cheapest first
 function QoL.FindCandidates()
@@ -3005,12 +3594,12 @@ function QoL.FindCandidates()
         if id and not noValue and not locked and not never[id] and not isBookItem(id) and not isTool(id, link) and not questInfo(bag, slot) then
           local q, classID, setID = itemDetails(link)
           quality = quality or q or 1
-          local price = sellPrice(link)
+          local price, byAH = QoL.Worth(link, id)
           local skip = price <= 0 or classID == 12 or classID == 9 or (tonumber(setID) or 0) > 0 or quality >= 4
             or (onlyLow and quality > 1)
           if not skip then
             list[#list + 1] = { bag = bag, slot = slot, link = link, id = id, count = count or 1,
-              value = price * (count or 1), quality = quality, icon = icon }
+              value = price * (count or 1), quality = quality, icon = icon, ah = byAH }
           end
         end
       end
@@ -3021,15 +3610,91 @@ function QoL.FindCandidates()
 end
 function QoL.FindCheapest() return QoL.FindCandidates()[1] end
 
+-- Leftover quest items (6.5.0, Discord dopeone 12 votes: "scan the bag for leftover quest items - mark as ready to delete"):
+-- items that a mob drops for a quest (Data/QuestDrops.lua, QuestieDB) whose every such quest is done and none is in your quest
+-- log. Items that start a quest are kept. { id = { bag, slot, count, link }, ... } by item ID; built on demand only.
+function QoL.QuestItemIndex()
+  local idx = QoL._questItemIdx
+  if not idx then
+    idx = {}
+    for _, v in pairs(FLT.QUEST_DROPS or {}) do
+      for q, item in tostring(v):gmatch("(%d+):(%d+)") do
+        item, q = tonumber(item), tonumber(q)
+        idx[item] = idx[item] or {}; idx[item][#idx[item] + 1] = q
+      end
+    end
+    QoL._questItemIdx = idx
+  end
+  return idx
+end
+-- a quest item of quests that are all done and none in the log (the tooltip line; no bag scan)
+function QoL.IsLeftoverQuestItem(id)
+  local qs = id and QoL.QuestItemIndex()[id]
+  if not qs then return false end
+  for _, q in ipairs(qs) do if not QoL.QuestDone(q) or QoL.QuestInLog(q) then return false end end
+  return true
+end
+function QoL.QuestDone(q)
+  local CQ = C_QuestLog
+  if CQ and CQ.IsQuestFlaggedCompleted then local ok, v = pcall(CQ.IsQuestFlaggedCompleted, q); if ok then return v and true or false end end
+  if IsQuestFlaggedCompleted then local ok, v = pcall(IsQuestFlaggedCompleted, q); if ok then return v and true or false end end
+  return false
+end
+function QoL.QuestInLog(q)
+  local CQ = C_QuestLog
+  if CQ and CQ.GetLogIndexForQuestID then local ok, i = pcall(CQ.GetLogIndexForQuestID, q); if ok and i and i > 0 then return true end end
+  if GetQuestLogIndexByID then local ok, i = pcall(GetQuestLogIndexByID, q); if ok and i and i > 0 then return true end end
+  return false
+end
+function QoL.LeftoverQuestItems()
+  local idx = QoL.QuestItemIndex()
+  local done, inLog = QoL.QuestDone, QoL.QuestInLog
+  local out = {}
+  for bag = 0, NUM_BAGS do
+    for slot = 1, numSlots(bag) do
+      local link, count = itemInfo(bag, slot)
+      local id = link and tonumber(link:match("item:(%d+)"))
+      local qs = id and idx[id]
+      if qs then
+        local all = true
+        for _, q in ipairs(qs) do if not done(q) or inLog(q) then all = false; break end end
+        local starts
+        if all and C_Container and C_Container.GetContainerItemQuestInfo then
+          local ok, info = pcall(C_Container.GetContainerItemQuestInfo, bag, slot)
+          starts = ok and type(info) == "table" and info.questID and true
+        end
+        if all and not starts then
+          local e = out[id] or { id = id, link = link, count = 0, slots = {} }
+          e.count = e.count + (count or 1); e.slots[#e.slots + 1] = { bag, slot }
+          out[id] = e
+        end
+      end
+    end
+  end
+  return out
+end
+-- deletes every stack of a leftover quest item (asked first in the window)
+function QoL.DeleteLeftover(id)
+  local e = QoL.LeftoverQuestItems()[id]
+  if not e then return end
+  local pick = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
+  for _, bs in ipairs(e.slots) do
+    ClearCursor(); pick(bs[1], bs[2])
+    local t, cid = GetCursorInfo()
+    if t == "item" and cid == id then DeleteCursorItem() else ClearCursor() end
+  end
+end
+
 local function remainingLoot()
   local out = {}
   if not (GetNumLootItems and LootSlotHasItem) then return out end
   for i = 1, GetNumLootItems() or 0 do
     local isItem = (not GetLootSlotType) or GetLootSlotType(i) == (LOOT_SLOT_ITEM or 1)
     if isItem and LootSlotHasItem(i) then
-      local link = GetLootSlotLink and GetLootSlotLink(i)
+      local link = GetLootSlotLink and FLT.Str((GetLootSlotLink(i)))
       local icon, name, qty, _, quality, _, isQuest, questID = GetLootSlotInfo(i)
-      local value = link and sellPrice(link) * (qty or 1) or 0
+      if FLT.IsSecret and FLT.IsSecret(icon, name, qty, quality, isQuest, questID) then icon, name, qty, quality, isQuest, questID = nil, nil, 1, 1, nil, nil end
+      local value = link and QoL.Worth(link) * (qty or 1) or 0
       out[#out + 1] = { slot = i, link = link, name = name, qty = qty or 1, icon = icon, quality = quality or 1,
         value = value, quest = (isQuest or questID) and true or false,
         -- quest items and items without a sell price are always worth taking
@@ -3204,6 +3869,15 @@ function QoL.CheckBagsFull(force, fromError)
   local left = remainingLoot()
   local f = helperFrame()
   if (QoL.FreeBagSlots() or 0) > 0 then f:Hide(); return end
+  -- loot on the "Never opens for" list does not count (6.2.17-beta2); only such loot left: no helper
+  local ign = QoL.IgnoreList()
+  if next(ign) and #left > 0 then
+    for i = #left, 1, -1 do
+      local id = left[i].link and tonumber(left[i].link:match("item:(%d+)"))
+      if id and ign[id] then table.remove(left, i) end
+    end
+    if #left == 0 then f:Hide(); return end
+  end
   -- no loot window (e.g. a quest object or herb that could not be looted):
   -- only make room; loot it again afterwards
   if #left == 0 then
@@ -3278,6 +3952,9 @@ local function lootError(_, message)
   if message == ERR_INV_FULL or message == ERR_LOOT_NO_SPACE or message == "Inventory is full." then
     -- a Soul Shard from Drain Soul with full bags (6.2.10, Discord elipz 15.11.): no helper - only loot counts then
     if QoL._drainAt and GetTime() - QoL._drainAt < 16 and not (GetNumLootItems and (GetNumLootItems() or 0) > 0) then return end
+    -- 6.2.17-beta2 (Discord .vgd 24.11.: still at every shard): a Soul Shard on the "Never opens for" list - a warlock's full bags
+    -- without a loot window never open the helper
+    if QoL.IgnoreList()[6265] and not (GetNumLootItems and (GetNumLootItems() or 0) > 0) and UnitClass and select(2, UnitClass("player")) == "WARLOCK" then return end
     QoL.ScheduleBagsFull(0.1, true)
   end
 end
@@ -3385,11 +4062,11 @@ local ev = CreateFrame("Frame")
 
 local EVENTS = {
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "ADDON_LOADED",
-  "LOOT_READY", "LOOT_OPENED", "MERCHANT_SHOW",
+  "LOOT_READY", "LOOT_OPENED", "MERCHANT_SHOW", "MERCHANT_CLOSED",
   "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_GREETING", "GOSSIP_SHOW", "QUEST_ACCEPT_CONFIRM",
   "PARTY_INVITE_REQUEST", "CHAT_MSG_WHISPER", "DUEL_REQUESTED",
   "UPDATE_INVENTORY_DURABILITY", "BAG_UPDATE_DELAYED", "QUEST_LOG_UPDATE", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "QUEST_WATCH_LIST_CHANGED",
-  "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "PLAYER_MONEY", "UI_ERROR_MESSAGE", "LOOT_CLOSED", "CVAR_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ZONE_CHANGED_NEW_AREA",
+  "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_SKILL", "PLAYER_MONEY", "UI_ERROR_MESSAGE", "LOOT_CLOSED", "CVAR_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ZONE_CHANGED_NEW_AREA",
 }
 for _, e in ipairs(EVENTS) do pcall(ev.RegisterEvent, ev, e) end
 if ev.RegisterUnitEvent then pcall(ev.RegisterUnitEvent, ev, "UNIT_AURA", "player") else pcall(ev.RegisterEvent, ev, "UNIT_AURA") end
@@ -3435,14 +4112,16 @@ local function onEventSafe(_, event, ...)
     -- "Inventory is full" had switched it to "loot again" while the loot was open)
     if event == "LOOT_OPENED" and helper and helper:IsShown() then QoL.ScheduleBagsFull(0.05) end
   elseif event == "MERCHANT_SHOW" then
-    autoRepair(); sellJunk()
+    QoL._merchantOpen = true
+    autoRepair(); sellJunk(QoL.Restock)
+  elseif event == "MERCHANT_CLOSED" then QoL._merchantOpen = nil
   elseif event == "QUEST_DETAIL" then questDetail()
   elseif event == "QUEST_PROGRESS" then questProgress()
   elseif event == "QUEST_COMPLETE" then questComplete()
   elseif event == "QUEST_GREETING" then questGreeting()
   elseif event == "GOSSIP_SHOW" then gossipShow()
   elseif event == "QUEST_ACCEPT_CONFIRM" then
-    if QoL.Get("autoAccept") and not paused() and ConfirmAcceptQuest then ConfirmAcceptQuest(); if StaticPopup_Hide then StaticPopup_Hide("QUEST_ACCEPT") end end
+    if QoL.Get("autoAccept") and not QoL.QuestPaused() and ConfirmAcceptQuest then ConfirmAcceptQuest(); if StaticPopup_Hide then StaticPopup_Hide("QUEST_ACCEPT") end end
   elseif event == "PARTY_INVITE_REQUEST" then partyInvite(...)
   elseif event == "CHAT_MSG_WHISPER" then whisper(...)
   elseif event == "DUEL_REQUESTED" then duelRequested(...)
@@ -3479,6 +4158,7 @@ local function onEventSafe(_, event, ...)
   elseif event == "ZONE_CHANGED_NEW_AREA" then if QoL.Get("buffReminder") and QoL.Get("buffSleepCities") then checkBuffs() end
   elseif event == "CHAT_MSG_LOOT" then lootMessage(...)
   elseif event == "CHAT_MSG_MONEY" then moneyMessage()
+  elseif event == "CHAT_MSG_SKILL" then QoL.SkillMessage(...)
   elseif event == "PLAYER_MONEY" then moneyChanged()
   elseif event == "UPDATE_INVENTORY_DURABILITY" then checkDurability()
   elseif event == "BAG_UPDATE_DELAYED" then updateBagSlots(); bagsChanged()
@@ -3523,6 +4203,11 @@ on("classColors", refreshClassColors)
 on("classBright", refreshClassColors)
 on("mapFog", function() if FLT.RefreshMapFog then FLT.RefreshMapFog() end end)
 on("mapFogAlpha", function() if FLT.RefreshMapFog then FLT.RefreshMapFog() end end)
+on("mapFogTint", function() if FLT.RefreshMapFog then FLT.RefreshMapFog() end end)
+-- tints for the unexplored parts (6.5.0): colour multiplied onto the map picture
+QoL.FOG_TINTS = { red = { 1, 0.6, 0.6 }, gold = { 1, 0.9, 0.5 }, blue = { 0.6, 0.6, 1 }, green = { 0.6, 1, 0.6 }, grey = { 0.6, 0.6, 0.6 } } -- a colour cast (blue = Leatrix Maps)
+QoL.FOG_TINT_OPTIONS = { { key = "off", label = N"No tint" }, { key = "red", label = N"Red" }, { key = "gold", label = N"Gold" },
+  { key = "blue", label = N"Blue" }, { key = "green", label = N"Green" }, { key = "grey", label = N"Grey" } }
 on("durability", function() warnedDurability = false; checkDurability() end)
 
 -- the junk click (default Alt + right-click, "Junk list key") on an item in the bags: on / off the junk list (only while

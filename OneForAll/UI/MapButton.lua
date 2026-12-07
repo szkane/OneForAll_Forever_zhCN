@@ -1,4 +1,6 @@
 local ADDON, FLT = ...
+-- a readable text from the game or nil (FLT.Str in Core.lua; the same here for the mock tests, no extra local)
+FLT.Str = FLT.Str or function(v) if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) then return nil end return v end
 local L = FLT.L or setmetatable({}, { __index = function(_, k) return k end }) -- (tests without Locales)
 local function N(s) return s end -- marks an English text translated where it is shown (tools/locale/extract.py)
 
@@ -17,6 +19,7 @@ local ROWS = {
   { key = "mapLandmarks", label = N"Map Landmarks" },
   { key = "lmDungeons", label = N"Dungeon & raid entrances", sub = true },
   { key = "lmFlight", label = N"Flight masters", sub = true },
+  { key = "lmFlightCont", label = N"Flight masters on the continent map", sub = true }, -- 6.9.0-beta17 (user 04.12.: "in dem menue nicht drin?")
   { key = "lmTransport", label = N"Zeppelins, ships & tram", sub = true },
   { key = "lmTransitions", label = N"Zone transitions", sub = true },
   { key = "mapBooks", label = N"Library Books", sub = true },
@@ -243,8 +246,8 @@ local function labelHook(label)
   local fs, extra = label.Name, label.ofaRange
   if extra then extra:Hide() end
   if not Q().Get("mapZoneLevel") then return end
-  local text = fs and fs.GetText and fs:GetText()
-  if type(text) ~= "string" or text == "" or not fs:IsShown() then return end
+  local text = fs and fs.GetText and FLT.Str(fs:GetText())
+  if not text or text == "" or not fs:IsShown() then return end
   if not byName then nameIndex() end
   local id = byName[text]
   local lo, hi

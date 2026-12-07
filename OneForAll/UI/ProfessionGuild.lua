@@ -1,4 +1,6 @@
 local _, FLT = ...
+-- a readable text from the game or nil (FLT.Str in Core.lua; the same here for the mock tests, no extra local)
+FLT.Str = FLT.Str or function(v) if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) then return nil end return v end
 local L = FLT.L or setmetatable({}, { __index = function(_, k) return k end }) -- (tests without Locales)
 
 -- Recipe sharing for the "All recipes" browser.
@@ -93,8 +95,7 @@ local function firstName()
   return n and shortName(n) or nil
 end
 local function myName()
-  if type(OneForAllCharDB) == "table" and OneForAllCharDB.fullName then return OneForAllCharDB.fullName end
-  return nil
+  return FLT.FullName()
 end
 local function isMe(name)
   if not name then return false end
@@ -193,8 +194,8 @@ local function readRoster()
         local myClass = UnitClass and select(2, UnitClass("player")) -- not "a, b = f and f()": that keeps one value
         mine = f and (short == f or short:sub(1, #f + 1) == f .. " ") and level == (UnitLevel and UnitLevel("player")) and classFile == myClass
       end
-      if mine and type(OneForAllCharDB) == "table" and OneForAllCharDB.fullName ~= short then
-        OneForAllCharDB.fullName = short
+      if mine and type(OneForAllCharDB) == "table" and FLT.FullName() ~= short then
+        FLT.FullName(short)
         selfIdentified()
       end
       roster[short:lower()] = {online = online and true or false, zone = zone, level = level, class = classFile}
@@ -462,7 +463,8 @@ end
 -- Hide join/leave notices of the share channels.
 if ChatFrame_AddMessageEventFilter then
   local function ours(s)
-    if type(s) ~= "string" then return false end
+    s = FLT.Str(s) -- (channel names can come as secret values)
+    if not s then return false end
     s = s:lower()
     return s:find(OLD_CHANNEL:lower(), 1, true) ~= nil -- also matches OFAShare2
   end
@@ -665,8 +667,8 @@ local SESSION = string.format("%x%x", math.random(0, 0xFFFFFF), math.floor(clock
 local function learnOwnName(name)
   if type(OneForAllCharDB) ~= "table" or not name then return end
   status[name] = nil
-  if OneForAllCharDB.fullName ~= name then
-    OneForAllCharDB.fullName = name
+  if FLT.FullName() ~= name then
+    FLT.FullName(name)
     selfIdentified()
   else
     refreshSoon()
@@ -908,7 +910,7 @@ local function onChannelMessage(prefix, msg, channel, sender)
 end
 
 local function onAddonMessage(prefix, msg, channel, sender)
-  if type(msg) ~= "string" then return end
+  if type(msg) ~= "string" or (FLT.IsSecret and FLT.IsSecret(prefix, msg, channel, sender)) then return end
   if prefix == PREFIX then
     if channel == "GUILD" then local who = shortName(sender); if who then onGuildMessage(msg, who) end end
   elseif prefix == PREFIX2 then

@@ -40,6 +40,18 @@ local function ensurePanel(key)
 end
 function UI.EnsurePanel(key) return ensurePanel(key) end
 
+-- public API events PANEL_OPENED / PANEL_CLOSED (UI/Plugins.lua, 6.10.0): which tab the player sees - told when the window opens or
+-- closes and when the tab changes
+local toldTab, telling -- (telling: not while the window is being built - it is shown for a moment then)
+local function tellTab()
+  if not telling then return end
+  local now = frame and frame:IsShown() and activeTab or nil
+  if now == toldTab then return end
+  local old = toldTab; toldTab = now
+  if not FLT.Tell then return end
+  if old then FLT.Tell("PANEL_CLOSED", old) end
+  if now then FLT.Tell("PANEL_OPENED", now) end
+end
 local function setPanelTab(tab)
   activeTab = tab or defaultTab()
   ensurePanel(activeTab)
@@ -56,6 +68,8 @@ local function setPanelTab(tab)
     if b.SetActive then b:SetActive(key == activeTab)
     elseif key == activeTab then b:LockHighlight() else b:UnlockHighlight() end
   end
+  if UI.settingsButton then UI.settingsButton:SetActive(activeTab == "settings") end -- (title bar, 6.10.0-beta5)
+  tellTab()
 end
 
 -- Window scaling: the layout is built for 1040x650 and scaled as a whole
@@ -262,15 +276,19 @@ function UI.ResetTabs()
 end
 
 -- Tab order (per character, OneForAllCharDB.tabOrder = list of keys).
--- Settings is fixed at the right window edge (6.0.1, user 30.10.); the other tabs can be moved.
-local FIXED_TABS = { settings = true }
+-- 6.10.0-beta5 (user 05.12.2026: "den settings tab als button oben neben discord ... platz fuer einen neuen plugin tab mit der
+-- selben groesse"): Settings has no tab any more - it is the gear button in the title bar (headerButtons). Its old place at the
+-- right edge of the tab bar is the "3rd party plugins" tab (UI/Plugins.lua): symbol only, fixed there, can be hidden under
+-- Settings > Shown tabs like the others. The other tabs can be moved.
+local FIXED_TABS = { plugins = true }
+local NO_TAB = { settings = true }
 function UI.SortableTabs()
   local saved = type(OneForAllCharDB) == "table" and OneForAllCharDB.tabOrder
   local pos = {}
   if type(saved) == "table" then for i, k in ipairs(saved) do pos[k] = i end end
   local list = {}
   for i, spec in ipairs(UI.panels) do
-    if not FIXED_TABS[spec.key] then list[#list + 1] = { spec = spec, def = i } end
+    if not FIXED_TABS[spec.key] and not NO_TAB[spec.key] then list[#list + 1] = { spec = spec, def = i } end
   end
   table.sort(list, function(a, b)
     local pa, pb = pos[a.spec.key], pos[b.spec.key]
@@ -288,6 +306,10 @@ function UI.OrderedPanels()
   for _, spec in ipairs(UI.SortableTabs()) do out[#out + 1] = spec end
   for _, spec in ipairs(UI.panels) do if FIXED_TABS[spec.key] then out[#out + 1] = spec end end
   return out
+end
+-- the tabs of Settings > Shown tabs: the movable ones, then the fixed plugin tab (shown / hidden only)
+function UI.ListedTabs()
+  return UI.OrderedPanels(), #UI.SortableTabs()
 end
 function UI.MoveTab(key, dir)
   if type(OneForAllCharDB) ~= "table" then return end
@@ -322,9 +344,12 @@ end
 function UI.LayoutTabs()
   if not frame then return end
   -- header test: the tabs fill the bar under the banner; each = glyph + name + the same padding on both sides,
-  -- Settings (glyph only) fixed at the right edge (user 30.10.)
+  -- the plugin tab (glyph only) fixed at the right edge, where Settings was until 6.10.0-beta5
   local x, right = UI.PANEL_INSET, UI.PANEL_INSET
   local contentW, n, avail = 0, 0, 0
+  -- the fixed symbol tab at the right edge takes its room only while it is shown
+  local fixedW = 0
+  for key in pairs(FIXED_TABS) do if tabButtons[key] and UI.IsTabVisible(key) then fixedW = fixedW + HDR.iconTabW end end
   -- 6.2.14 (Discord ainder 22.11., French: "Familiers de chasseur" ran under the Settings button): when the names do not fit
   -- with 8 px on each side, all tab names get a smaller text (13 -> 12 -> 11 -> 10)
   for _, size in ipairs({ 13, 12, 11, 10 }) do
@@ -337,7 +362,7 @@ function UI.LayoutTabs()
         n = n + 1; contentW = contentW + b:ContentWidth()
       end
     end
-    avail = BASE_W - x - right - HDR.iconTabW - HDR.tabGap * n - contentW
+    avail = BASE_W - x - right - fixedW - HDR.tabGap * n - contentW
     if avail >= 16 * n then break end
   end
   local pad = math.max(8, math.floor(avail / math.max(1, 2 * n)))
@@ -345,9 +370,9 @@ function UI.LayoutTabs()
     local b = tabButtons[spec.key]
     if b then
       b:ClearAllPoints()
-      if FIXED_TABS[spec.key] then
+      if FIXED_TABS[spec.key] and UI.IsTabVisible(spec.key) then
         b:SetPoint("TOPRIGHT", -right, -HDR.tabTop); b:SetWidth(HDR.iconTabW); b:Show()
-      elseif UI.IsTabVisible(spec.key) then
+      elseif not FIXED_TABS[spec.key] and UI.IsTabVisible(spec.key) then
         local w = b:ContentWidth() + 2 * pad
         b:SetPoint("TOPLEFT", x, -HDR.tabTop); b:SetWidth(w); b:Show()
         x = x + w + HDR.tabGap
@@ -377,7 +402,7 @@ local function openBottom(rr, anchor)
   if p[9] then p[9]:ClearAllPoints(); p[9]:SetPoint("TOPLEFT", p[1], "BOTTOMRIGHT"); p[9]:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", -8, 0) end
   return rr
 end
-local function makeTab(parent, text, w, h, key)
+local function makeTab(parent, text, w, h, key, glyph)
   local RING = UI.ASSET_ROOT .. "window_ring" -- radius 4, line 1 at corner size 8
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w, h)
@@ -403,6 +428,9 @@ local function makeTab(parent, text, w, h, key)
     local ic = b:CreateTexture(nil, "OVERLAY"); ic:SetSize(16, 16)
     local x, y = (gi % 4) * 0.25, math.floor(gi / 4) * 0.5
     FLT.SetTex(ic, UI.ASSET_ROOT .. "tab_icons"); ic:SetTexCoord(x, x + 0.25, y, y + 0.5)
+    b.glyph = ic
+  elseif glyph then -- a glyph in its own file (the plugin tab: Assets/icon_plugin, tools/art/plugin_icon.py)
+    local ic = b:CreateTexture(nil, "OVERLAY"); ic:SetSize(16, 16); FLT.SetTex(ic, glyph)
     b.glyph = ic
   end
   local function place(dx, dy)
@@ -568,6 +596,25 @@ local function decorateWindow()
     GameTooltip:Show()
   end)
   dcBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  -- Settings left of Discord (6.10.0-beta5, user 05.12.2026): the gear that was the last tab; a second click goes back to the
+  -- tab you came from. Lit while the Settings page is open.
+  local setBtn = UI.GoldButton(frame, "", 30, 26, UI.ASSET_ROOT .. "tab_icons", 11)
+  setBtn:SetPoint("RIGHT", dcBtn, "LEFT", -6, 0)
+  setBtn:SetFrameLevel(frame:GetFrameLevel() + 25)
+  if setBtn.icon then
+    setBtn.icon:ClearAllPoints(); setBtn.icon:SetSize(14, 14); setBtn.icon:SetPoint("CENTER", 0, 0)
+    setBtn.icon:SetTexCoord(0.75, 1, 0.5, 1) -- the gear of the tab glyphs (tools/art/tab_icons.py)
+    setBtn.icon:SetVertexColor(FLT.SkinC(1, 0.80, 0.30))
+  end
+  setBtn:SetScript("OnMouseDown", nil); setBtn:SetScript("OnMouseUp", nil)
+  setBtn:SetScript("OnClick", function()
+    if PlaySound and type(SOUNDKIT) == "table" and SOUNDKIT.IG_CHARACTER_INFO_TAB then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+    if activeTab == "settings" then setPanelTab(defaultTab()) else setPanelTab("settings") end
+  end)
+  setBtn:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L["Settings"]); GameTooltip:Show() end)
+  setBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  UI.settingsButton = setBtn
 end
 
 local function buildUI()
@@ -589,7 +636,7 @@ local function buildUI()
   local db = windowDB()
   frame:SetScale(clampScale(db.scale or 1))
   db.moveAlpha = nil -- "opacity while moving" (5.6.1-beta3) was removed again
-  frame:HookScript("OnShow", function() UI.ApplyWindowAlpha() end)
+  frame:HookScript("OnShow", function() UI.ApplyWindowAlpha(true) end)
   if db.left and db.top then
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", db.left, db.top)
   else
@@ -642,15 +689,17 @@ local function buildUI()
 
   -- Tabs sit directly below the title bar, in the order given by each
   -- panel's "order" value. Hidden tabs (Settings > Shown tabs) are skipped.
-  for _, spec in ipairs(UI.panels) do
+  for _, spec in ipairs(UI.panels) do if not NO_TAB[spec.key] then
     local key = spec.key
-    local b = makeTab(frame, spec.icon and "" or L[spec.label], spec.tabWidth or 130, HDR.tabH + 1, key) -- 1 over the line
+    local b = makeTab(frame, spec.icon and "" or L[spec.label], spec.tabWidth or 130, HDR.tabH + 1, key, spec.glyph) -- 1 over the line
     if spec.icon then
       local ic = b:CreateTexture(nil, "OVERLAY")
       if b.glyph then ic:Hide() end -- header test: the tab's own glyph
       ic:SetSize(19, 19); ic:SetPoint("CENTER"); FLT.SetTex(ic, spec.icon)
       b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L[spec.label]); GameTooltip:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(L[spec.label])
+        if spec.tip then GameTooltip:AddLine(L[spec.tip], 1, 1, 1, true) end
+        GameTooltip:Show()
       end)
       b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
@@ -662,7 +711,7 @@ local function buildUI()
       setPanelTab(key)
     end)
     tabButtons[key] = b
-  end
+  end end
   UI.LayoutTabs()
 
   local tabLine = makeTexture(frame, "ARTWORK", 0.72, 0.50, 0.12, 0.65)
@@ -673,7 +722,9 @@ local function buildUI()
 
   setPanelTab(defaultTab())
   frame:SetScript("OnShow", function() FLT:Refresh() end)
+  frame:HookScript("OnShow", tellTab); frame:HookScript("OnHide", tellTab)
   frame:Hide()
+  telling = true
 end
 -- 6.2.12-beta6: stopped half way (see ensurePanel) -> hide that window and build it again next time
 local function createUI()
@@ -706,8 +757,8 @@ local MIN_ALPHA, DEFAULT_ALPHA = 0.7, 0.95
 function UI.GetWindowAlpha()
   return math.max(MIN_ALPHA, math.min(1, tonumber(windowDB().alpha) or DEFAULT_ALPHA))
 end
-function UI.ApplyWindowAlpha()
-  if UI.SetBackgroundAlpha then UI.SetBackgroundAlpha(UI.GetWindowAlpha()) end
+function UI.ApplyWindowAlpha(force)
+  if UI.SetBackgroundAlpha then UI.SetBackgroundAlpha(UI.GetWindowAlpha(), force) end
   UI.ApplyWindowColors()
 end
 -- own background and text colour (6.2.14, Settings > Window; nil = the default look): windowDB().bgColor / textColor = { r, g, b }

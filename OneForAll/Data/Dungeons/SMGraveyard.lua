@@ -42,19 +42,6 @@ FLT.DUNGEON_REGISTRY["Scarlet Monastery: Graveyard"] = {
             rewardSummary = "7,850 XP · +150 Undercity",
             note = "Needs Going, Going, Guano! from Razorfen Kraul. Hearts of Zeal drop from Scarlet enemies in every wing.",
         },
-        {
-            level = 40,
-            id = 79946,
-            name = "A Brother In Need",
-            requires = 35,
-            faction = "Alliance",
-            class = "PALADIN",
-            pickup = "Katherine the Pure, Stormwind City (48.5, 49.1)",
-            objective = "Speak with Katherine to learn more about Aeonas, and then find him in the Scarlet Monastery.",
-            turnin = "Aeonas, inside Scarlet Monastery: Graveyard",
-            rewardItems = {
-            },
-        },
     },
     bosses = {
         {
@@ -62,6 +49,7 @@ FLT.DUNGEON_REGISTRY["Scarlet Monastery: Graveyard"] = {
             npcID = 3983,
             displayID = 2044,
             loot = {
+                {252513, "Trapper's Leather Helm", "Head, Leather", 3}, -- Dungeon Journal (user 25.11.2026)
                 {7682, "Torturing Poker", "One-Hand, Dagger", 3},
                 {7683, "Bloody Brass Knuckles", "One-Hand, Fist Weapon", 3},
                 {274290, "Painwalker Buckler", "Off Hand, Shield", 3},
@@ -84,6 +72,7 @@ FLT.DUNGEON_REGISTRY["Scarlet Monastery: Graveyard"] = {
             displayID = 5230,
             rare = true,
             loot = {
+                {252513, "Trapper's Leather Helm", "Head, Leather", 3}, -- Dungeon Journal (user 25.11.2026)
                 {7689, "Morbid Dawn", "Two-Hand, Sword", 3},
                 {7690, "Ebon Vise", "Hands, Leather", 3},
                 {7691, "Embalmed Shroud", "Head, Cloth", 3},

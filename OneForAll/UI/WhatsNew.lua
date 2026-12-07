@@ -19,22 +19,43 @@ local NEWS_AUTO = true -- set true (and a new NEWS_ID) for the next release with
 -- (Skill-Up changes, low level quests, walking routes) - shown automatically once.
 -- 6.2.13 (user 21.11.): BiS List, Cheap Upgrades with the Cheap Upgrade Scan, the new stat weights - shown automatically once.
 -- 6.2.14 (user 23.11.): the dungeon tracker and OneForAll in colour (own window colours) - shown automatically once.
-local NEWS_ID = "6.2.14"
+-- 6.3.0 (user 27.11.: "1. sollte mit rein, sollte aber nicht aufploppen beim start"): only the gathering professions with the
+-- Trainers page - NOT shown automatically (NEWS_ID stays "6.2.14", so players who saw those news get no popup).
+-- 6.4.0 (user 28.11.: "Position auf der Dungeonkarte, TSM-Unterstuetzung", "Ja, aufploppen"): shown automatically once.
+-- 6.5.0 (user 29.11.: "Pawn + eigene Profile, Restock beim Haendler", "Ja, aufpoppen"): shown automatically once.
+-- 6.6.0: no news (NEWS_ID stayed 6.5.0).
+-- 6.7.0 (user 01.12.: "Armory > Characters, Planen fuer andere Charaktere, OFA-Reiter im Auktionshaus", "Ja, aufpoppen"): shown
+-- automatically once.
+-- 6.8.0 (user 03.12.: "Attunements-Seite, Hexenmeister-Grimoires, Abklingzeiten im Profit", "Nein, nur ueber /ofa news"): NOT shown
+-- automatically (NEWS_ID stays "6.7.0", so players who saw those news get no popup).
+-- 6.9.0 (user 05.12.: "Ja, diese drei" = boat / zeppelin times, flight masters learned, cooldown choice; "Nein, nur ueber /ofa news"):
+-- NOT shown automatically (NEWS_ID stays "6.7.0").
+-- 6.10.0 (user 06.12.: "Plugin-Tab und API, Data Broker in der Infoleiste, Buff Reminder, Dungeon-Position entfernt", "Ja, aufpoppen"):
+-- shown automatically once.
+local NEWS_ID = "6.10.0"
 
 -- images (optional): pictures in a row under the lines, each { tex, shown width, shown height, texcoord right,
 -- texcoord bottom } (made by tools/art/proc_news.py from the user's screenshots in source_images/news)
 -- qol = the Quality of Life group the button opens; shot = a screenshot behind a "Show me" button (user 09.11.):
 -- { texture, shown width, shown height, texcoord right, texcoord bottom } (tools/art/proc_news.py)
 local NEWS = {
-  { icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", title = N"Dungeon tracker", tab = "qol", qol = "iface", button = N"Open Quality of Life",
+  { icon = "Interface\\Icons\\INV_Misc_Gear_01", title = N"Plugins from other addons",
     lines = {
-      N"A small window in dungeons and raids: the run's time with your best time, the mobs' XP, the gold, the instances of this hour and every boss - crossed off when dead, with a green arrow when its loot has an upgrade for you.",
-      N"Left-click a boss: OneForAll on that boss, right-click: its loot. The cog sets what it shows; Quality of Life > Interface has the switch and a \"Test\" button.",
+      N"New tab \"3rd party plugins\" (the jigsaw symbol at the end of the tab bar): other addons can add their own pages to OneForAll. Addon authors find the description in API.md in OneForAll's folder.",
+      N"Settings moved: it is now the gear button at the top right of the window, next to Discord.",
     } },
-  { icon = "Interface\\Icons\\INV_Misc_Gem_Variety_02", title = N"OneForAll in colour", tab = "settings", button = N"Open Settings",
+  { icon = "Interface\\Icons\\INV_Misc_Note_01", title = N"Other addons on the info bar",
     lines = {
-      N"Settings > Window: your own background colour and text colour for the OneForAll windows, with the game's colour picker.",
-      N"\"Default\" brings back the usual look at any time.",
+      N"Right-click the info bar and open \"Other addons\": elements of addons that support Data Broker (the ones Titan Panel shows) can be put on OneForAll's info bar. Tooltip and clicks are the addon's own.",
+    } },
+  { icon = "Interface\\Icons\\Spell_Holy_MagicalSentry", title = N"Buff reminder: buff families and places",
+    lines = {
+      N"Buffs that replace each other count as one - Arcane Intellect and Arcane Brilliance, Fortitude and its Prayer, Mark and Gift of the Wild, the Blessings and more. With one of them on you the other is not reported as run out.",
+      N"\"Watched buffs\" opens a list: choose for every buff where it reminds you - World, Dungeon, Raid, PvP.",
+    } },
+  { icon = "Interface\\Icons\\INV_Misc_Map_01", title = N"Your position on the dungeon map is gone",
+    lines = {
+      N"Since Blizzard's game update of 5 December 2026 addons can no longer find your position inside dungeons, so the arrow on the dungeon map was taken out. The dungeon map itself, its bosses and the path work as before.",
     } },
 }
 
@@ -115,6 +136,7 @@ local function create()
           if FLT.OpenPanel then FLT:OpenPanel(entry.tab) end
           if entry.qol and UI.QoLSelect then UI.QoLSelect(entry.qol) end
           if entry.sub and FLT.ShowProfessionSub then FLT.ShowProfessionSub(entry.sub) end
+          if entry.attune and FLT.ShowAttunements then FLT.ShowAttunements() end
         end)
         if entry.hint then -- a small note under the button (user 12.11. 23:43)
           local hn = FLT.NewFS(f, nil, "OVERLAY", "GameFontDisableSmall"); hn:SetPoint("TOP", b, "BOTTOM", 0, -5)

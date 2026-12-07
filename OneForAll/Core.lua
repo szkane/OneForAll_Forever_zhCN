@@ -63,6 +63,12 @@ function FLT.IsSecret(...)
   for i = 1, select("#", ...) do if issecretvalue((select(i, ...))) then return true end end
   return false
 end
+-- a text the game handed us, only when we may read it: a plain string, else nil (6.2.18-beta2, user 26.11.2026: check every place
+-- that reads names, tooltip text, chat lines, GUIDs - "secret" values cannot be searched, compared or cut and raise errors)
+function FLT.Str(v)
+  if type(v) ~= "string" or (issecretvalue and issecretvalue(v)) then return nil end
+  return v
+end
 
 -- [charkey] (tools/tests/charkey.lua loads this block)
 -- Account-wide data per character (gold of the info bar, recipes and stock of the alts). 6.2.5 (user 11.11.2026): on WoW
@@ -75,6 +81,40 @@ local function oldKey()
 end
 function FLT.CharKey() return (UnitGUID and UnitGUID("player")) or oldKey() end
 function FLT.IsMyChar(key) return key == FLT.CharKey() or key == oldKey() end
+-- a character of the same world as the one we play (6.8.0-beta17, Discord zuklar 02.12.: Silk Cloth of his PvP character counted
+-- for his normal one): same realm name and - the realms of both rule sets carry the same name (6.2.18) - the same server number
+-- in the GUID ("Player-<server>-<id>"); old name keys only by the realm name
+function FLT.SameWorld(key, realm)
+  if realm ~= (GetRealmName and GetRealmName() or "") then return false end
+  local s = tostring(FLT.CharKey() or ""):match("^Player%-(%d+)%-")
+  local ks = tostring(key):match("^Player%-(%d+)%-")
+  return not (s and ks and s ~= ks)
+end
+-- this character's full name with surname ("Smörgi Bank"), learned from the guild roster or our own status echo; set = store it.
+-- Kept per GUID (6.9.0-beta5, Discord silverwf 04.12. "all my alts has wrong names ... from already deleted characters"): characters
+-- that share a first name share OneForAllCharDB (the game names the per-character file by the first name), so one name for the file
+-- gave every "Licher" the surname of whoever learned his last. The old field fullName is no longer read.
+function FLT.FullName(set)
+  local c = OneForAllCharDB
+  if type(c) ~= "table" then return nil end
+  local g = (UnitGUID and UnitGUID("player")) or "?"
+  if set ~= nil then
+    if type(c.fullNames) ~= "table" then c.fullNames = {} end
+    c.fullNames[g] = set or nil; c.fullName = nil
+  end
+  return type(c.fullNames) == "table" and c.fullNames[g] or nil
+end
+-- the same surname on two characters of a realm can only be the old mix-up: taken off both (each learns his own again when played)
+function FLT.DropDoubleNames(tbl)
+  if type(tbl) ~= "table" then return end
+  local seen = {}
+  for k, d in pairs(tbl) do
+    if type(d) == "table" and type(d.full) == "string" then
+      local id = d.full .. "|" .. tostring(d.realm) .. "|" .. tostring(tostring(k):match("^Player%-(%d+)%-"))
+      if seen[id] then seen[id].full = nil; d.full = nil else seen[id] = d end
+    end
+  end
+end
 -- name, realm, class token of an entry
 function FLT.CharOf(key, d)
   local t = type(d) == "table"
@@ -88,7 +128,7 @@ function FLT.CharSave(tbl, d, legacy)
   local key = FLT.CharKey(); if not key then return end
   local _, cls = UnitClass("player")
   d.name, d.realm, d.class = UnitName("player"), GetRealmName and GetRealmName() or "", cls
-  if type(OneForAllCharDB) == "table" and OneForAllCharDB.fullName then d.full = OneForAllCharDB.fullName end -- with surname
+  d.full = FLT.FullName() -- with surname; nil until it is known for THIS character (clears a wrong one, beta5)
   tbl[key] = d
   local old = legacy or oldKey()
   if old and old ~= key then tbl[old] = nil end
@@ -317,6 +357,9 @@ f:SetScript("OnEvent", function(_, event, arg1)
     -- 5.7.3: one skin only (Gold Modern, user 27.10.); old skin choices are not read any more - clear them
     OneForAllDB.skin, OneForAllDB.frameStyle, OneForAllDB.skinDefault561 = nil, nil, nil
   elseif event == "PLAYER_LOGIN" then
+    if type(OneForAllDB) == "table" then -- (6.9.0-beta5: surnames mixed up between characters with the same first name)
+      for _, k in ipairs({ "chars", "craftInv", "altRecipes", "infoGold" }) do FLT.DropDoubleNames(OneForAllDB[k]) end
+    end
     FLT:Refresh()
     if FLT.CreateMinimapButton then FLT:CreateMinimapButton() end
     if FLT.StartNearbyMonitor then FLT:StartNearbyMonitor() end
@@ -389,6 +432,10 @@ SlashCmdList.ONEFORALL = function(cmd)
     if UpdateAddOnMemoryUsage then UpdateAddOnMemoryUsage() end
     local kb = get and get("OneForAll")
     if kb then msg(string.format(L["Memory: %.1f MB (includes garbage the game has not cleaned up yet)."], kb / 1024)) end
+  elseif cmd == "cpu" or cmd == "cpu reset" then
+    -- which of our files use the CPU (6.2.17-beta54; only with /console scriptProfile 1 and a /reload, see Profiler.lua)
+    if not (FLT.Profiler and FLT.Profiler.on) then msg(L["CPU check: type /console scriptProfile 1, then /reload, play a few minutes and type /ofa cpu again. Turn it off afterwards with /console scriptProfile 0 and /reload."])
+    elseif cmd == "cpu reset" then FLT.Profiler.Reset() else FLT.Profiler.Report() end
   elseif cmd == "gv" or cmd:match("^gv%s") then
     if FLT.GearValue then FLT.GearValue.Debug(cmd:match("(item:[%-%d:]+)")) end
   elseif cmd == "trainer" then
@@ -483,4 +530,24 @@ SlashCmdList.ONEFORALL = function(cmd)
   else
     if FLT.ToggleUI then FLT:ToggleUI() end
   end
+end
+
+-- /rl = reload the interface (6.2.18, Discord Merdos 27.11.2026, user: "dann aufnehmen bitte"). Many players have /rl from another
+-- addon already: it is added at login (when every addon is loaded) and only when no other one uses it.
+do
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_LOGIN")
+  f:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if type(SlashCmdList) ~= "table" or not ReloadUI then return end
+    for name in pairs(SlashCmdList) do
+      for i = 1, 9 do
+        local s = _G["SLASH_" .. name .. i]
+        if s == nil then break end
+        if type(s) == "string" and s:lower() == "/rl" then return end
+      end
+    end
+    SLASH_OFARELOAD1 = "/rl"
+    SlashCmdList.OFARELOAD = function() ReloadUI() end
+  end)
 end

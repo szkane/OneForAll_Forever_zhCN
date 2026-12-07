@@ -3,12 +3,13 @@
 ## Notes: All-in-one WoW Forever companion: dungeons, quests, loot, item sets and reputation rewards, Library Books, professions, talent planning, hunter pets and quality of life helpers.
 ## Author: Smoergi
 ## X-License: GPL-3.0-or-later
-## Version: 6.2.16
+## Version: 6.10.0
 ## IconTexture: Interface\AddOns\OneForAll\Assets\minimap_icon
 ## OptionalDeps: Baganator
 ## SavedVariables: OneForAllDB, ForeverCompanionDB, ForeverLibraryTrackerDB
 ## SavedVariablesPerCharacter: OneForAllCharDB, ForeverCompanionCharDB
 
+Profiler.lua
 Locales\Locale.lua
 Locales\deDE.lua
 Locales\Names_deDE.lua
@@ -78,6 +79,7 @@ Data\DungeonEncounters.lua
 Data\DungeonWings.lua
 Data\DungeonKeys.lua
 Data\RaidAttunements.lua
+Data\AttunementGraph.lua
 Data\DungeonDropChance.lua
 Data\BossInfo.lua
 Data\HunterPets.lua
@@ -86,15 +88,21 @@ Data\HunterPetTames.lua
 Data\TrainerSpells.lua
 Data\WeaponTrainers.lua
 Data\PetTrainers.lua
+Data\WarlockGrimoires.lua
 Data\ClassQuests.lua
 Data\ProfessionTrainers.lua
 Data\ProfessionFees.lua
+Data\GatheringGuide.lua
+Data\FavorCrates.lua
 Data\ProfessionTools.lua
 Data\Armory.lua
 Data\DungeonMaps.lua
 Data\DungeonMapExtras.lua
+Data\DungeonMapNPCs.lua
+Data\DungeonRoutes.lua
 Data\DungeonLoadscreens.lua
 Data\MapLandmarks.lua
+Data\TransportTimes.lua
 Data\SkyborneSpots.lua
 Data\ZoneTransitions.lua
 Data\ZoneLevels.lua
@@ -112,7 +120,9 @@ Data\Disenchant.lua
 Data\Enchants.lua
 DungeonData.lua
 Core.lua
+Characters.lua
 QoL.lua
+QoLExtras.lua
 Flights.lua
 QuestMarks.lua
 ProfessionRuntime.lua
@@ -120,6 +130,7 @@ Map.lua
 MapLandmarks.lua
 MapQuests.lua
 MapGuild.lua
+Attune.lua
 UI\MapFog.lua
 UI\MapButton.lua
 Proximity.lua
@@ -136,18 +147,25 @@ Data\VendorReagents.lua
 UI\CraftList.lua
 SkillUp.lua
 AHScan.lua
+FavorCalc.lua
 UI\SkillUpUI.lua
+UI\GatherUI.lua
+UI\FavorCalcUI.lua
 UI\ProfitUI.lua
 UI\NodeGlow.lua
 UI\ProfessionGuild.lua
 UI\Professions.lua
 UI\GearPlanner.lua
+UI\Characters.lua
 UI\GearValue.lua
 UI\GearMarks.lua
 UI\Armory.lua
+UI\AHTab.lua
 UI\QuestShare.lua
 UI\RunTracker.lua
+UI\LootRolls.lua
 UI\RunHistory.lua
+UI\Attunements.lua
 TalentData.lua
 TalentSpellIDs.lua
 TalentLayoutFallback.lua
@@ -166,3 +184,4 @@ UI\KeyBindings.lua
 UI\VersionCheck.lua
 UI\InfoBar.lua
 UI\GuildGames.lua
+UI\Plugins.lua

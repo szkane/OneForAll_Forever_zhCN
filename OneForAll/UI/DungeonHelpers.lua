@@ -95,6 +95,15 @@ local function raceNames(mask)
   end
   return table.concat(out, ", ")
 end
+-- 6.6.0-beta2 (Discord fallenactual 30.11.2026: BRD quests that cannot be done): q.notInForever = not in WoW Forever yet;
+-- q.profession = { "Mining", 230 } = needs that profession (and skill). Either one: "Unavailable", not counted.
+local function professionOK(q)
+  local p = q.profession
+  if type(p) ~= "table" or not FLT.ProfSkill then return true end
+  local skill = FLT.ProfSkill(p[1])
+  return skill ~= nil and skill >= (p[2] or 0)
+end
+
 local function dungeonQuestEligible(q)
   local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
   local classToken
@@ -143,10 +152,15 @@ end
 -- 6.2.14 (Discord mini_mimz 22.11.: "Trouble in the Deeps" stayed open after "The Essence of Aku'Mai" - "6 out of 7" for
 -- ever; fallenactual 22.11.: Zul'Farrak): a quest a done quest closes (a lead-in to it, or QuestieDB exclusiveTo) can no
 -- longer be taken - "No longer available", not counted
+-- 6.8.0-beta17 (Discord wirhl 02.12.: "The Brassbolts Brothers" listed as Available, the quest giver did not offer it - Gahz'rilla
+-- was in his log): the closing quest in the log closes it too (the game offers no breadcrumb whose target is already taken)
 local function missed(q)
   local m = q.id and FLT.QUEST_MISSABLE and FLT.QUEST_MISSABLE[q.id]
   if not m or not FLT.IsQuestDone then return false end
-  for id in m:gmatch("%d+") do if FLT:IsQuestDone(tonumber(id)) then return true end end
+  for id in m:gmatch("%d+") do
+    id = tonumber(id)
+    if FLT:IsQuestDone(id) or getQuestLogInfo({ id = id }) then return true end
+  end
   return false
 end
 
@@ -162,7 +176,7 @@ local function getDungeonQuestStatus(d, q)
   -- not enter the player's dungeon denominator. The quest's own faction (QuestieDB) decides; the old "territory"
   -- rule (a Horde-territory dungeon = nothing for the Alliance) hid every quest of the other side's dungeons although
   -- both factions run them (WC, SFK, RFK, SM, Ruins of Lordaeron have Alliance and "Both" quests) - removed 6.2.2.
-  if not dungeonQuestEligible(q) then return "unavailable" end
+  if not dungeonQuestEligible(q) or q.notInForever then return "unavailable" end
 
   if q.id and FLT.IsQuestDone and FLT:IsQuestDone(q.id) then return "completed" end
   if missed(q) then return "missed" end
@@ -173,6 +187,7 @@ local function getDungeonQuestStatus(d, q)
   local playerLevel = UnitLevel and tonumber(UnitLevel("player")) or nil
   local required = tonumber(q.required or q.level)
   if playerLevel and required and playerLevel < required then return "unavailable" end
+  if not professionOK(q) then return "unavailable" end
 
   -- A chain not started yet is no reason for "Unavailable": its first step can be taken (6.2.8, user 14.11.: "unavailable
   -- nur wenn ich sie aufgrund irgendwelcher gruende nicht annehmen kann.. level, rasse, etc."). The row shows "Chain" and
@@ -185,6 +200,7 @@ end
 -- chain step. nil when the reason is not known.
 local function getUnavailableReason(q)
   if not q then return nil end
+  if q.notInForever then return "forever" end
   local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
   if q.side and q.side ~= "Both" and q.side ~= "Neutral" and faction and q.side ~= faction then return "side", q.side end
   if q.class and UnitClass then
@@ -195,6 +211,7 @@ local function getUnavailableReason(q)
   local playerLevel = UnitLevel and tonumber(UnitLevel("player")) or nil
   local required = tonumber(q.required or q.level)
   if playerLevel and required and playerLevel < required then return "level", required, playerLevel end
+  if not professionOK(q) then return "prof", q.profession[1], q.profession[2] end
   local chain = q.id and FLT.QUEST_PREREQ_CHAINS and FLT.QUEST_PREREQ_CHAINS[q.id]
   if chain then
     for _, step in ipairs(chain) do
@@ -318,7 +335,28 @@ if TooltipComparisonManager and TooltipComparisonManager.AnchorShoppingTooltips 
   hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", function() if not noCompare() then placeItemTooltips() end end)
 end
 
-GameTooltip:HookScript("OnHide", function() tipAnchor.owner = nil; GameTooltip.ofaNoCompare = nil end)
+-- Shift pressed while the mouse is already on one of our item rows (6.9.0-beta5, Discord esoderic 04.12.: with "Disable automatic
+-- compare tooltip" on, Shift did not compare in the OneForAll window - the game looks at Shift only when the tooltip is set, its own
+-- item buttons listen for the key themselves): listened to only while such a tooltip is up
+local shiftWatch = CreateFrame("Frame")
+local function compareOnShift()
+  local owner = tipAnchor.owner
+  if not owner or GameTooltip.ofaNoCompare or not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= owner then return end
+  local down = (IsModifiedClick and IsModifiedClick("COMPAREITEMS")) or (not IsModifiedClick and IsShiftKeyDown and IsShiftKeyDown())
+  if down then
+    if type(GameTooltip_ShowCompareItem) == "function" then pcall(GameTooltip_ShowCompareItem, GameTooltip); placeItemTooltips() end
+  elseif not (GetCVarBool and GetCVarBool("alwaysCompareItems")) then
+    if type(ShoppingTooltip1) == "table" then ShoppingTooltip1:Hide() end
+    if type(ShoppingTooltip2) == "table" then ShoppingTooltip2:Hide() end
+  end
+end
+shiftWatch:SetScript("OnEvent", compareOnShift)
+FLT._compareOnShift = compareOnShift -- (tests)
+
+GameTooltip:HookScript("OnHide", function()
+  tipAnchor.owner = nil; GameTooltip.ofaNoCompare = nil
+  shiftWatch:UnregisterEvent("MODIFIER_STATE_CHANGED")
+end)
 
 -- Position does not depend on where the mouse entered the row: right of the
 -- item's text (name / slot line), or left of the whole row if there is no room.
@@ -341,6 +379,7 @@ local function anchorItemTooltip(owner)
     end
   end
   tipAnchor.owner = owner
+  shiftWatch:RegisterEvent("MODIFIER_STATE_CHANGED")
   tipAnchor.xr = textRight * os + 16
   tipAnchor.xl = left * os - 8
   tipAnchor.top = top * os
@@ -550,6 +589,7 @@ H.questLogButton = questLogButton
 H.QUEST_STATUS_LABELS = QUEST_STATUS_LABELS
 H.getDungeonQuestStatus = getDungeonQuestStatus
 H.getUnavailableReason = getUnavailableReason
+H.dungeonQuestEligible = dungeonQuestEligible
 H.getQuestLogInfo = getQuestLogInfo
 H.getChainProgress = getChainProgress
 H.dungeonSideColor = dungeonSideColor
