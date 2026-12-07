@@ -86,7 +86,8 @@ After user confirmation:
 
 ```bash
 git add OneForAll README.md
-git commit -m "Update OneForAll to <VERSION> with zhCN localization and names database"
+git commit -m "Update OneForAll to <VERSION> with zhCN localization and names database" \
+  -m "Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>"
 git push origin main
 ```
 
